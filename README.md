@@ -5,7 +5,7 @@ BCQ is a mixed-codec weight format built for the BC-250 (RADV GFX1013, 40 CUs) a
 - **[DECISIONS.md](DECISIONS.md):** the plan, the settled facts, the memory budget and the owner decisions.
 - **[RESULTS.md](RESULTS.md):** the P0–P9 results, including the shader microbenchmarks, codec choice, KLD, P8 head-to-head vs NanoPlus-V3, QSA long-context needles, and P9 MTP + FlashHead parity/speed.
 - **`receipts/`:** the raw evidence. `runs/` has the KLD and allocation JSONs, `alloc/` has the allocation JSONs, `logs/` has the logs from the 3080 runs, and `p9/` has the P9 split-K/kv-only/Sage parity receipts.
-- **Model artifact (private HF):** [`Trecto/Qwen4-35B-A3B-BCQ`](https://huggingface.co/Trecto/Qwen4-35B-A3B-BCQ) (`short-v3`, 11.97 GiB GPU weights + 259.6 MiB optional `mtp.safetensors` + FlashHead-clustered `head.safetensors` + 10.13 GiB host-mmap `ple_ngram.bin`).
+- **Model artifact (HF):** [`Trecto/Qwen4-35B-A3B-BCQ`](https://huggingface.co/Trecto/Qwen4-35B-A3B-BCQ) (`short-v3`, 11.97 GiB GPU weights + 259.6 MiB optional `mtp.safetensors` + FlashHead-clustered `head.safetensors` + 10.13 GiB host-mmap `ple_ngram.bin`).
 
 ## Codecs
 
@@ -30,7 +30,7 @@ The experts are rotated with WHT-32. A knapsack over routing importance (P3) set
 
 The targets were KLD ≤ 0.05 for the short build and ≤ 0.07 for the 500K build, and **neither build reaches its target yet**. Distillation on a rented GPU is the remaining lever (DECISIONS.md §6).
 
-The P6 pack is verified bit-exact in pure NumPy (`code/bcq_decode.py`). In P8 head-to-head qualification on the BC-250 (`short-v3` vs `Qwen4-35B-A3B-VAL-APEX-NanoPlus-V3` GGUF, NVMe), BCQ beat NanoPlus-V3 on WikiText-2 PPL (`6.9547` vs `7.4121`, -6.2%), `p36-eval hard-smoke` (`7/12` vs `5/12`), and decode speed (`93.4–95.3` vs `85.5–87.6 t/s`, up to `192K` allocation / `123K` needle PASS with QSA). In P9, optional MTP (`code/bcq_pack_mtp.py`) + FlashHead (`code/bcq_pack_flashhead.py`) + split-K QSA verify reaches `134.8–142.7 t/s` short-context decode and `117.2 t/s` at 24K (+28.2% over MTP-off). The P7–P9 Vulkan runtime and shaders live in PreonStar on branch `feat/bcq` (commit `51649f8`).
+The P6 pack is verified bit-exact in pure NumPy (`code/bcq_decode.py`). In P8 head-to-head qualification on the BC-250 (`short-v3` vs `Qwen4-35B-A3B-VAL-APEX-NanoPlus-V3` GGUF, NVMe), BCQ beat NanoPlus-V3 on WikiText-2 PPL (`6.9547` vs `7.4121`, -6.2%), `p36-eval hard-smoke` (`7/12` vs `5/12`), and decode speed (`93.4–95.3` vs `85.5–87.6 t/s`, up to `192K` allocation / `123K` needle PASS with QSA). In P9, optional MTP (`code/bcq_pack_mtp.py`) + FlashHead (`code/bcq_pack_flashhead.py`) + split-K QSA verify reaches `134.8–142.7 t/s` short-context decode and `117.2 t/s` at 24K (+28.2% over MTP-off). The P7–P9 Vulkan runtime and shaders are in [PreonStar](https://github.com/Trecto34/PreonStar) `main`.
 
 ## Running it (on the 3080 box)
 
@@ -50,3 +50,7 @@ The defaults expect `~/bcq/src` (the HF BF16 weights) and `~/bcq/work`. The shel
 `bench/` holds the P0 microbenchmarks that produced the codec and layout decisions: the GEMV shader `bcq_gemv.comp`, the rotation and down-projection sort tests, and QSA churn. File paths inside DECISIONS.md and RESULTS.md follow the PreonStar tree: `bcq/` and `gguf-tools/` became `code/` here, and `tests/bcq_bench/` became `bench/` and `receipts/runs/`.
 
 The code comes from PreonStar `feat/bcq` @ `51649f8`. The copy that actually ran on the 3080 differs in one line only: there, `bcq_codecs.NF4` was not rounded to f16.
+
+## License
+
+MIT, same as PreonStar. See [LICENSE](LICENSE).
