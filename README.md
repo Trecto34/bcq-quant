@@ -1,52 +1,153 @@
-# BCQ: BC-250-native quant format
+# BCQ: a quant format built for the AMD BC-250
 
-BCQ is a mixed-codec weight format built for the BC-250 (RADV GFX1013, 40 CUs) and the PreonStar (p36) Vulkan runtime. It is not a GGUF. It is meant for any model that fits on the BC-250. The model-specific parts are a recipe (`code/recipes/<arch>.json`) and the HF modeling code. **Qwen4-35B-A3B is the first model**, and every result below is for it. The quantizer runs one layer at a time on an RTX 3080 10 GB with 32 GB of RAM.
+BCQ is a mixed-codec weight format for the AMD BC-250 (gfx1013, 16 GB shared
+GDDR6). It runs on the [PreonStar](https://github.com/Trecto34/PreonStar)
+Vulkan engine. This repo holds the quantizer, the design decisions and the raw
+receipts behind every number below.
 
-- **[DECISIONS.md](DECISIONS.md):** the plan, the settled facts, the memory budget and the owner decisions.
-- **[RESULTS.md](RESULTS.md):** the P0–P9 results, including the shader microbenchmarks, codec choice, KLD, P8 head-to-head vs NanoPlus-V3, QSA long-context needles, and P9 MTP + FlashHead parity/speed.
-- **`receipts/`:** the raw evidence. `runs/` has the KLD and allocation JSONs, `alloc/` has the allocation JSONs, `logs/` has the logs from the 3080 runs, and `p9/` has the P9 split-K/kv-only/Sage parity receipts.
-- **Model artifact (private HF):** [`Trecto/Qwen4-35B-A3B-BCQ`](https://huggingface.co/Trecto/Qwen4-35B-A3B-BCQ) (`short-v3`, 11.97 GiB GPU weights + 259.6 MiB optional `mtp.safetensors` + FlashHead-clustered `head.safetensors` + 10.13 GiB host-mmap `ple_ngram.bin`).
+It is **not a GGUF**, and nothing but PreonStar loads it. The first model is
+**Qwen4-35B-A3B**: 11.97 GiB on the GPU, 93–103 t/s decode (135–143 t/s with
+MTP) on one BC-250.
 
-## Codecs
+## Run the pre-quantized model
+
+You don't need this repo for that. Get the engine and the weights:
+
+```sh
+git clone https://github.com/Trecto34/PreonStar.git && cd PreonStar && make
+hf download Trecto/Qwen4-35B-A3B-BCQ --local-dir models/Qwen4-35B-A3B-BCQ
+./p36-server --vulkan -m models/Qwen4-35B-A3B-BCQ \
+  --ctx 65536 --mtp-draft 5 --mtp-margin 1.0 --port 8000
+```
+
+Board setup (Mesa/RADV, governor, UMA split) is in PreonStar's
+[`docs/hardware/bc250.md`](https://github.com/Trecto34/PreonStar/blob/main/docs/hardware/bc250.md).
+
+## What's in a BCQ model
+
+Each MoE expert gets a codec based on how often the router picks it. The
+trunk layers that hurt most when quantized stay at high precision.
 
 | codec | bpw (incl. f16 scales) | used for |
 |---|---|---|
-| `q8r` | 8.125 | attention, shared expert, router, HC, indexer, PLE |
-| `q6r` | 6.125 | GDN (GPTQ) |
+| `q8r` | 8.125 | attention, shared expert, router, hyper-connections, indexer, PLE projections |
+| `q6r` | 6.125 | GatedDeltaNet |
 | `nf4b` | 4.125 | hot experts |
-| `pv25` | 2.625 | warm experts (2D pair-VQ, 32 entries) |
-| `pv2` | 2.125 | cold experts (2D pair-VQ, 16 entries) |
+| `pv25` | 2.625 | warm experts (2D pair-VQ, 32-entry codebook) |
+| `pv2` | 2.125 | cold experts (2D pair-VQ, 16-entry codebook) |
 
-The experts are rotated with WHT-32. A knapsack over routing importance (P3) sets the codec for each expert.
+- **Expert pipeline:** experts are Walsh-Hadamard rotated (WHT-32) and
+  GPTQ-calibrated. A knapsack spends the bit budget where it lowers KL
+  divergence most. Routed experts average 2.67 bpw.
+- **Fast decode:** pair-VQ decodes straight into `f16vec2`. Weights are stored
+  in the wave-coalesced XCOAL layout, which suits the BC-250's packed-FP16 path.
+- **Files:** the model is a directory (`manifest.json` + `.bin` payloads), plus
+  a 10.13 GiB Q4 per-layer n-gram embedding table (`ple_ngram.bin`) that is
+  `mmap`'d from disk, not held on the GPU.
+- **Optional extras:** an MTP draft head (`mtp.safetensors`, 260 MiB) and a
+  FlashHead-clustered output head.
 
-## Results: Qwen4-35B-A3B (v3, KLD vs BF16 top-64 on held-out text)
+## Results: Qwen4-35B-A3B
 
-| build | expert bpw | KLD all | KLD non-chat | top-1 all / non-chat | resident |
-|---|---|---|---|---|---|
-| short (`allocshort_v2`, P4) | 2.67 | 0.203 | **0.118** | 0.869 / 0.892 | 11.98 GiB packed |
-| 500K (`alloc500k_v2`, P4) | 2.27 | 0.283 | 0.177 | 0.841 / 0.866 | ~10.2 GiB |
-| 500K + P5 polish | 2.27 | 0.278 | 0.176 | 0.844 / 0.867 | ~10.2 GiB |
-| control: `nf4b` on all experts | 4.1 | 0.063 | | 0.939 | |
+How close it stays to BF16 (KLD over the top 64 logits, held-out text):
 
-The targets were KLD ≤ 0.05 for the short build and ≤ 0.07 for the 500K build, and **neither build reaches its target yet**. Distillation on a rented GPU is the remaining lever (DECISIONS.md §6).
+| build | expert bpw | KLD all / non-chat | top-1 match all / non-chat | GPU resident |
+|---|---|---|---|---|
+| **short-v3 (released)** | 2.67 | 0.203 / **0.118** | 86.9% / 89.2% | 11.97 GiB |
+| 500K-v3 | 2.27 | 0.283 / 0.177 | 84.1% / 86.6% | ~10.2 GiB |
+| 500K-v3 + polish | 2.27 | 0.278 / 0.176 | 84.4% / 86.7% | ~10.2 GiB |
+| control: `nf4b` on every expert | 4.1 | 0.063 | 93.9% | doesn't fit |
 
-The P6 pack is verified bit-exact in pure NumPy (`code/bcq_decode.py`). In P8 head-to-head qualification on the BC-250 (`short-v3` vs `Qwen4-35B-A3B-VAL-APEX-NanoPlus-V3` GGUF, NVMe), BCQ beat NanoPlus-V3 on WikiText-2 PPL (`6.9547` vs `7.4121`, -6.2%), `p36-eval hard-smoke` (`7/12` vs `5/12`), and decode speed (`93.4–95.3` vs `85.5–87.6 t/s`, up to `192K` allocation / `123K` needle PASS with QSA). In P9, optional MTP (`code/bcq_pack_mtp.py`) + FlashHead (`code/bcq_pack_flashhead.py`) + split-K QSA verify reaches `134.8–142.7 t/s` short-context decode and `117.2 t/s` at 24K (+28.2% over MTP-off). The P7–P9 Vulkan runtime and shaders live in PreonStar on branch `feat/bcq` (commit `51649f8`).
+On one BC-250, against `Qwen4-35B-A3B-VAL-APEX-NanoPlus-V3` GGUF at the same
+~12 GiB:
 
-## Running it (on the 3080 box)
+| | BCQ short-v3 | NanoPlus-V3 GGUF |
+|---|---|---|
+| WikiText-2 PPL (`-c 512`, 10,200 tok) | **6.95 ± 0.19** | 7.41 ± 0.20 |
+| Decode, MTP off | **93.4–95.3 t/s** | 85.5–87.6 t/s |
+| Decode, MTP draft 5 | 134.8–142.7 t/s (117.2 @ 24K) | — |
+| Needle-in-a-haystack | PASS at 31K, 41K, 123K | — |
 
+Full ledger: [RESULTS.md](RESULTS.md).
+
+## Limits
+
+- **It is lossy.** The KLD target was ≤ 0.05, and short-v3 is at 0.203
+  overall. Code, reasoning and docs track BF16 closely (KLD 0.055–0.075). Chat
+  and multilingual text lose the most. The next lever is distillation on a
+  rented GPU ([DECISIONS.md](DECISIONS.md) §5.1).
+- **The quantizer only supports Qwen4-35B-A3B today.** The format is
+  model-agnostic: per-model rules live in a recipe (`code/recipes/<arch>.json`).
+  But `bcq_quant.py` still hardcodes Qwen4's expert shapes, and
+  `bcq_pack_mtp.py` its shard layout. A new model needs a recipe and small code
+  changes.
+- **Speeds are from a modded board.** The BC-250 behind these numbers has the
+  optional 40-CU unlock and runs PreonStar's GPU governor. A stock 24-CU board
+  is slower.
+
+## Quantize a model yourself
+
+**You need:**
+
+- An NVIDIA GPU with ≥ 10 GB (an RTX 3080 10 GB was used) and 32 GB of RAM.
+  The quantizer works one layer at a time.
+- The BF16 checkpoint (113.6 GB for Qwen4-35B-A3B), plus up to ~170 GB of
+  scratch.
+- [uv](https://docs.astral.sh/uv/), and `transformers` from `main` (for
+  `qwen4_moe`).
+
+The scripts expect the checkpoint in `~/bcq/src` and scratch in `~/bcq/work`.
+Change those with `--src` and `--work`.
+
+```sh
+uv venv ~/bcq/.venv && bash install.sh   # torch cu128 + transformers main
+P="$HOME/bcq/.venv/bin/python code/bcq_quant.py"
+
+$P corpus --chat CHAT.txt --code CODE.txt --docs DOCS.txt  # calibration + eval rows
+$P stats                                   # P1: routing heat per expert
+$P sense --bs 2                            # P2: sensitivity per tensor class
+$P alloc --bpw 2.67 --name allocshort_v2   # P3: knapsack -> codec per expert
+$P gptq --alloc allocshort_v2 --bs 2       # P4: GPTQ -> ~/bcq/work/q_allocshort_v2
+
+python code/bcq_pack.py --src ~/bcq/src --qdir ~/bcq/work/q_allocshort_v2 \
+  --stats ~/bcq/work/stats --out out/model --pack-ple q4   # P6: pack
+python code/bcq_decode.py verify-pack --bcq out/model --qdir ~/bcq/work/q_allocshort_v2
+python code/bcq_pack_mtp.py --src ~/bcq/src --model-dir out/model     # optional MTP head
+python code/bcq_pack_flashhead.py --model-dir out/model               # FlashHead clusters
 ```
-install.sh                 # venv ~/bcq/.venv: torch cu128 + transformers main (qwen4_moe)
-python code/bcq_quant.py corpus|stats|sense|alloc|gptq|polish ...
-pipeline.sh                # P2 sense -> P3 alloc -> P4 GPTQ (first pass)
-p4.sh p5.sh p6.sh          # later reruns (P4 500k, P5 polish, short P4 + distill)
-python code/bcq_pack.py ...           # P6: pack into the BCQ container
-python code/bcq_pack_mtp.py ...       # P9: pack optional MTP layer -> mtp.safetensors
-python code/bcq_pack_flashhead.py ... # P9: reorder head.safetensors into 512 FlashHead clusters
-python code/bcq_decode.py verify-pack|verify-forward ...
-```
 
-The defaults expect `~/bcq/src` (the HF BF16 weights) and `~/bcq/work`. The shell scripts are the commands from the first passes. The exact v3 command lines were not saved, and the logs start at layer 0. The v3 flags are the `bcq_quant.py` defaults with `--alloc alloc500k_v2|allocshort_v2 --bs 2`, and the outputs are tagged `-v3`.
+**Before you run it:**
 
-`bench/` holds the P0 microbenchmarks that produced the codec and layout decisions: the GEMV shader `bcq_gemv.comp`, the rotation and down-projection sort tests, and QSA churn. File paths inside DECISIONS.md and RESULTS.md follow the PreonStar tree: `bcq/` and `gguf-tools/` became `code/` here, and `tests/bcq_bench/` became `bench/` and `receipts/runs/`.
+- **`corpus` inputs:** `--chat` takes prompts in PreonStar's imatrix format
+  (`gguf-tools/imatrix/dataset/rendered_prompts.txt`). `--code` and `--docs`
+  take concatenated files split by `===== FILE ` lines. `corpus` also reads a
+  tokenizer from `~/bcq/src/tokenizer-compat`, and downloads OpenR1-Math and
+  Wikipedia samples from the HF Hub.
+- **Optional:** `polish` (P5) fine-tunes the quantized experts against the BF16
+  teacher. See `p5.sh`.
+- **Exact command lines:** the v3 runs used the `bcq_quant.py` defaults shown
+  above. The shell scripts (`pipeline.sh`, `p4.sh`–`p6.sh`) are the
+  first-pass commands, and were not updated for v3.
 
-The code comes from PreonStar `feat/bcq` @ `51649f8`. The copy that actually ran on the 3080 differs in one line only: there, `bcq_codecs.NF4` was not rounded to f16.
+## Repository map
+
+| path | what |
+|---|---|
+| `code/` | quantizer (`bcq_quant.py`), codecs, packers, pure-NumPy decoder/verifier |
+| `bench/` | P0 microbenchmarks behind the codec and layout choices: GEMV shader, rotation and sort tests, QSA churn |
+| `receipts/` | raw evidence: KLD and allocation JSONs, logs from the quant runs, P9 parity/speed |
+| [DECISIONS.md](DECISIONS.md) | plan, settled facts, memory budget, owner decisions |
+| [RESULTS.md](RESULTS.md) | P0–P9 results |
+
+**Provenance:**
+
+- **Paths:** paths inside DECISIONS.md and RESULTS.md follow the PreonStar
+  tree. `bcq/` and `gguf-tools/` became `code/` here, and `tests/bcq_bench/`
+  became `bench/` and `receipts/runs/`.
+- **Origin of the code:** it came from PreonStar `feat/bcq` @ `51649f8`. The
+  copy that ran for the receipts differs in one line: there, `bcq_codecs.NF4`
+  was not rounded to f16.
+
+## License
+
+MIT, same as PreonStar. See [LICENSE](LICENSE).
