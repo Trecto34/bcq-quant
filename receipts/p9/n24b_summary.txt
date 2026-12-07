@@ -1,0 +1,7 @@
+base       prompt=24077 recall=PASS prefill=664.42 decode=91.46 wall=37.8s text='VIOLET-58213-HARBOR\n\nThe phrase appeared as an "Important note for the archivist" inserted mid-sente'
+old1       prompt=24077 recall=PASS prefill=591.23 decode=79.38 wall=42.3s text='VIOLET-58213-HARBOR\n\nIt appeared as an "Important note for the archivist" inserted mid-sentence insi'
+new1       prompt=24077 recall=PASS prefill=618.86 decode=116.22 wall=40.2s text='VIOLET-58213-HARBOR\n\nThe phrase appeared as an "Important note for the archivist" inserted mid-sente'
+old2       prompt=24077 recall=PASS prefill=585.40 decode=81.43 wall=42.8s text='VIOLET-58213-HARBOR\n\nThe phrase appeared as an "Important note for the archivist" inserted mid-sente'
+new2       prompt=24077 recall=PASS prefill=608.70 decode=121.42 wall=40.8s text='VIOLET-58213-HARBOR\n\nThe phrase appeared as an "Important note for the archivist" inserted mid-sente'
+old3       prompt=24077 recall=PASS prefill=580.60 decode=78.12 wall=43.1s text='VIOLET-58213-HARBOR\n\nThe phrase appeared as an "Important note for the archivist" inserted mid-sente'
+new3       prompt=24077 recall=PASS prefill=610.29 decode=114.07 wall=40.7s text='VIOLET-58213-HARBOR\n\nThe phrase appeared as an "Important note for the archivist" inserted mid-sente'

@@ -312,3 +312,102 @@ Packed `q_allocshort_v2-v3` on CPU in **90.3 s** into `~/bcq/packed/qwen4-35b-bc
   - `embed_tokens` BCQ vs HF: `max_abs_diff = 0.00e+00`.
   - Layer 0 (`linear_attention` GDN): pos 0 `rel_err = 1.64e-07`, pos 1 `2.03e-07`; standalone pure-NumPy MoE (permuted router + BCQ experts + shared) vs HF: `9.86e-07`.
   - Layer 3 (`indexed_attention`): pos 0 `rel_err = 3.87e-08`, pos 1 `3.80e-08`; standalone pure-NumPy MoE vs HF: `9.93e-07`.
+
+## P7 `p36` Vulkan runtime & optimization (`short_v3`, BC-250, 2026-12-07) — PASS
+
+Production runtime in `src/vulkan/vk_16_bcq.inc`, `src/core/core_bcq.inc`, `src/vulkan/vk_15_qwen4.inc`, and `vulkan/{bcq_*,qsa_*}.comp` on branch `feat/bcq` (AMD BC-250, RADV GFX1013, 40 CUs, 15.34 GiB UMA).
+
+| Milestone | Commit | Prefill 512 / 2K (t/s) | Decode 512 / 2K (t/s) | Key Change |
+|---|---|---:|---:|---|
+| P7.2 baseline | `9daa103` | 186.0 / 199.8 | 63.9 / 65.3 | End-to-end BCQ arena, HF tokenizer, GDN `[16,2]` HF head order |
+| P7.3a | `9653183` | 309.1 / 340.6 | 81.8 / 84.1 | Direct-F32 `q8r`/`f16`, `x16_buf` reuse (-493 `wht32`/tok), BM=8 dense |
+| P7.3b | `36ab8ec` | 482.9 / 546.4 | 81.6 / 84.1 | 128×64×32 LDS `f16vec2` GEMMs (`bcq_dense_{q8r,q6r}_mm.comp`) |
+| P7.3c | `fc6d384` | 633.3 / 730.7 | 81.9 / 84.5 | GPU-side expert-grouped BM=8 MoE prefill (0 host sync) |
+| P7.3d | `3e0b131` | 579.7 / 730.0 | 83.1 / 85.4 | Fused `hc_down_lo`, `hc_up_mean`, `moe_down_tail` |
+| P7.3e | `a63d665` | 702.7 / 751.4 | 89.4 / 89.0 | 1-row-per-WG small-N `q8r` (`bcq_q8r_1row.comp`), streaming `q6r` BM=1 |
+| P7.3f | `5d612d7` | 579.0 / 726.8 | 90.2 / 93.8 | Packed-FP16 `0x64006400` `q6r` unpack + 2-way pipelined `q6r`/`q8r` (peak burst `103.0 t/s`) |
+| P7.4 QSA | `13076f7` | 674.4 (2K) / 630.9 (41K) | 95.3 (8K) / 85.4 (41K) | Qwen4 QSA sparse attention (Q8 pooled keys, parallel radix top-512, GQA-8 prefill, 8-span decode) |
+
+## P8 qualification head-to-head vs `Qwen4-35B-A3B-VAL-APEX-NanoPlus-V3` (BC-250, NVMe, 2026-12-07) — PASS
+
+Both models tested on the same AMD BC-250, same NVMe drive, same `p36` binary (`13076f7`, QSA enabled for both):
+
+| Metric | **BCQ `short-v3`** | **GGUF `NanoPlus-V3`** | Delta |
+|---|---:|---:|---:|
+| GPU weight footprint | **11.97 GiB** | ~12.0 GiB | Parity |
+| WikiText-2 PPL (`-c 512`, 40 chunks / 10,200 tok) | **6.9547 ± 0.1854** | 7.4121 ± 0.1976 | **-0.4574 PPL (-6.2%)** |
+| WikiText-2 next-token top-1 acc (vs target) | **57.52%** | 56.61% | **+0.91%** (BCQ wins NLL on 57.24% of tokens) |
+| `p36-eval --suite hard-smoke` (`--temp 0`, 4K cap) | **7 / 12 passed** (5m) | 5 / 12 passed (7m) | **+2 passes** (`5/6` vs `3/6` MMLU-Pro; `2/2` Juliet both) |
+| `p36-bench` 2K (prefill / decode) | **674.4 / 93.4 t/s** | 627.9 / 87.6 t/s | **+7.4% pref / +6.7% dec** |
+| `p36-bench` 8K (prefill / decode) | 646.8 / **95.3 t/s** | **679.5** / 85.5 t/s | **+11.4% dec** |
+| `p36-bench` 32K QSA (prefill / decode) | 586.5 / 78.6 t/s | 594.2 / 79.4 t/s | Parity (vs `440.3 / 61.7 t/s` pre-QSA dense!) |
+| 41K Needle-in-a-Haystack (QSA) | **PASS** (`630.9 / 85.4 t/s`) | — | Verbatim retrieval (`ORCHID-74291-QUARTZ`) |
+| 123K Needle-in-a-Haystack (QSA, `13.55 GiB` UMA) | **PASS** (`560.6 / 71.5 t/s`) | — | Verbatim retrieval (`COBALT-91834-FALCON`), 0 OOM |
+| 192K Context Allocation (`-c 196608`, `14.13 GiB` UMA) | **PASS** (`88.8 t/s`) | — | Clean Q8/Q4 KV fit, 0 OOM |
+| Zero-regression (`Sage-A1.5.APEX-I-NanoPlus-V2.1`) | **PASS** | — | Coherent output, untouched GGUF path |
+
+Model card written to `/home/server/bcq-models/qwen4-35b-bcq-short-v3/README.md`. Next: **P9 (Qwen4 BCQ MTP)**.
+
+## P9 Qwen4 BCQ MTP + BCQ-native FlashHead (BC-250, 2026-12-07) — PASS (short & long context, opt-in)
+
+Pieces: `gguf-tools/bcq_pack_mtp.py` (MTP layer -> `mtp.safetensors`, 259.6 MiB GPU; fixed an
+expert column-permutation bug, rel_err 1.37 -> 0.32), `gguf-tools/bcq_pack_flashhead.py`
+(`head.safetensors` lm_head rows re-ordered into 512 x 485 spherical k-means clusters, +2.95 MiB;
+the runtime un-permutes ids, so **this head no longer works with p36 before this commit**; the
+unclustered pack stays on pc `~/bcq/packed/qwen4-35b-bcq-short-v3`), FlashHead draft scoring
+(`bcq_fh_topp/lmhead/top2.comp`, P=32 clusters: 0.106 ms vs 1.43 ms full lm_head per draft),
+`BM=2/4` + `RN=4` register-blocked verify shaders. Enable with `--mtp-draft 5 --mtp-margin 1.0`.
+
+Decode, `p36-server --temp 0`, 256 tokens, thinking on, governor on, 3 reps bracketed by a
+control (`/home/server/q36-runs/p9ab`):
+
+| arm | code (C99 SHA-256, 53-tok prompt) | prose (essay, 43-tok prompt) |
+|---|---:|---:|
+| base | 98.1 | 100.4 |
+| `--mtp-draft 5 --mtp-margin 0` | 131.7 | 122.2 |
+| **`--mtp-draft 5 --mtp-margin 1.0`** | **142.7 (+45%)** | **134.8 (+34%)** |
+| `--mtp-draft 5 --mtp-margin 2.0` | 136.9 | 139.6 |
+| base (closing control) | 98.7 | 100.0 |
+
+Correctness:
+- Non-MTP logits are **bit-identical** to `55bb23d` (`tests/qwen4_parity`, hex logprobs, prefill
+  chunk 1024 and 1), and GGUF Axion-35B / Ekbasis-27B (64-layer) are bit-identical to `55bb23d`.
+- MTP greedy text is **not** byte-identical to MTP-off: every MTP arm (FlashHead on or off, m2 or
+  m4) splits from base at a near-tie (top-2 gap 0.14-0.6 nat). The base engine already moves
+  those gaps by 0.2-0.6 nat when only the prefill chunk changes (1 / 4 / 1024), i.e. the M=1 and
+  M>1 BCQ paths differ numerically; MTP verify (M<=4) inherits that, it adds no new error.
+- Long-context needle (`VIOLET-58213-HARBOR` at 40% depth, `/home/server/q36-runs/p9needle`):
+  PASS at 6.6K and 24K, MTP on and off.
+
+Fixed while qualifying:
+- A speculative block that ends in EOS made the server rewind one token through the full
+  resync path (whole-context re-prefill: **44 s at 24K**, decode 2.3 t/s in 3 of 6 runs). The
+  Qwen4 BCQ MTP cycle now marks its verified tail rewindable (cheap `p36_vulkan_spec_rewind`);
+  `rewind: cheap keep_n=1/3`, 0 stalls in 3 runs, and a follow-up turn reuses the session.
+- `il <= P36_N_LAYER` reset/free loops indexed `qsa_*[64]` past the end for the 64-layer
+  Qwen 27B dense variant; the five per-layer QSA arrays now have `P36_MAX_LAYER + 1` slots.
+- **Long-context MTP verify (`6cff466`, split-K QSA + kv-only MTP fill):**
+  - Speculative verify batches (`n_tok <= 16`) now route QSA through the 8-span split-K decode path
+    (`qsa_attn_sparse` + `attn_combine`, exact M=1 span/combine order) instead of the single-pass
+    prefill kernel (which launched only 8 WGs for `n=4`). At 24K (`~/q36-runs/p9split/n24b`, 3
+    alternating pairs + MTP-off base, needle `VIOLET-58213-HARBOR`, 7/7 PASS): `verify n=4` fell
+    30 ms → 19–22 ms; MTP decode rose **79.6 → 117.2 t/s (+47.2%, +28.2% over 91.5 t/s MTP-off)**;
+    MTP prefill rose **585.7 → 612.6 t/s (+4.6%, -7.8% vs 664.4 t/s MTP-off)**.
+  - MTP KV fill (`kv_only`) now skips Q, attention, output projection, FFN, and `q4_mtp_cur`, and
+    copies prompt embeddings from the main pass's staging buffer (`emb_rows`) via device
+    `p36_gpu_tensor_copy` (0 `submit_wait_embed_tokens` drains vs 31 per 4K). At 4K
+    (`~/q36-runs/p9split/pf`), MTP-on GPU kernel overhead fell **+433 ms → +125 ms (+2.2% over
+    MTP-off)**; wall-clock prefill rose 629.6 → 658.9 t/s (-4.6% vs 690.5 t/s off).
+  - Device-side `p36_gpu_tensor_fill_zero` (`vkCmdFillBuffer`) removes the remaining **84.7 ms**
+    `submit_wait_tensor_zero` host drain on fresh prompts (`pos0 == 0`; 0 flushes in `pf/kon5.err`).
+  - Parity: short-context Qwen4 BCQ (`short2` + `short_tz`) is byte-for-byte identical to `79c35b1`
+    with MTP off and on; GGUF `Sage-A1.5.APEX-I-NanoPlus-V2.1` (`~/q36-runs/p9split/sage`) is
+    byte-for-byte identical on code & prose (123.8 vs 123.7 t/s warm decode).
+
+Known limits (open):
+- MTP prefill wall-clock overhead is ~4.6% at 4K and ~7.8% at 24K (at long context, the extra
+  259.6 MiB pinned MTP weights + 11th KV/QSA layer also reduce Linux page cache for the 10.13 GiB
+  mmap'd PLE table; practical BC-250 ceiling with MTP on is ~150–160K vs ~192K off).
+- **QSA decode is non-deterministic above 2K context (pre-existing, P7.4)**: two identical base
+  runs at 24K diverge (byte 107). `vulkan/qsa_topk.comp` compacts the selected blocks with
+  `atomicAdd`, so block order (and the tie set) depends on thread timing.

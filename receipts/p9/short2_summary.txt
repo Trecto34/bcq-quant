@@ -1,0 +1,32 @@
+base_old code wall=2.94s
+base_old prose wall=2.84s
+base_new code wall=2.90s
+base_new prose wall=2.80s
+mtp_old1 code wall=2.11s
+mtp_old1 prose wall=2.20s
+mtp_new1 code wall=2.12s
+mtp_new1 prose wall=2.16s
+mtp_old2 code wall=2.07s
+mtp_old2 prose wall=2.06s
+mtp_new2 code wall=2.12s
+mtp_new2 prose wall=2.14s
+mtp_old3 code wall=2.13s
+mtp_old3 prose wall=2.18s
+mtp_new3 code wall=2.14s
+mtp_new3 prose wall=2.16s
+base_old     code   IDENTICAL
+base_old     prose  IDENTICAL
+base_new     code   IDENTICAL
+base_new     prose  IDENTICAL
+mtp_old1     code   DIFF@char671: base='standard SHA-256 implementation.\n\nSHA-25\x00```c\n#include <stdint.h>\n#include <stri' || this='standard SHA-256 implementation.\n\nSHA-256\x00```c\n#include <stdint.h>\n#include <str'
+mtp_old1     prose  DIFF@char353: base='ing shipwrecks, guiding sailors through dangerous waters/reefs at night or in fo' || this='ing shipwrecks, guiding sailors through treacherous waters/night.\n    *   *Econo'
+mtp_new1     code   DIFF@char671: base='standard SHA-256 implementation.\n\nSHA-25\x00```c\n#include <stdint.h>\n#include <stri' || this='standard SHA-256 implementation.\n\nSHA-256\x00```c\n#include <stdint.h>\n#include <str'
+mtp_new1     prose  DIFF@char353: base='ing shipwrecks, guiding sailors through dangerous waters/reefs at night or in fo' || this='ing shipwrecks, guiding sailors through treacherous waters/night.\n    *   *Econo'
+mtp_old2     code   DIFF@char671: base='standard SHA-256 implementation.\n\nSHA-25\x00```c\n#include <stdint.h>\n#include <stri' || this='standard SHA-256 implementation.\n\nSHA-256\x00```c\n#include <stdint.h>\n#include <str'
+mtp_old2     prose  DIFF@char353: base='ing shipwrecks, guiding sailors through dangerous waters/reefs at night or in fo' || this='ing shipwrecks, guiding sailors through treacherous waters/night.\n    *   *Econo'
+mtp_new2     code   DIFF@char671: base='standard SHA-256 implementation.\n\nSHA-25\x00```c\n#include <stdint.h>\n#include <stri' || this='standard SHA-256 implementation.\n\nSHA-256\x00```c\n#include <stdint.h>\n#include <str'
+mtp_new2     prose  DIFF@char353: base='ing shipwrecks, guiding sailors through dangerous waters/reefs at night or in fo' || this='ing shipwrecks, guiding sailors through treacherous waters/night.\n    *   *Econo'
+mtp_old3     code   DIFF@char671: base='standard SHA-256 implementation.\n\nSHA-25\x00```c\n#include <stdint.h>\n#include <stri' || this='standard SHA-256 implementation.\n\nSHA-256\x00```c\n#include <stdint.h>\n#include <str'
+mtp_old3     prose  DIFF@char353: base='ing shipwrecks, guiding sailors through dangerous waters/reefs at night or in fo' || this='ing shipwrecks, guiding sailors through treacherous waters/night.\n    *   *Econo'
+mtp_new3     code   DIFF@char671: base='standard SHA-256 implementation.\n\nSHA-25\x00```c\n#include <stdint.h>\n#include <stri' || this='standard SHA-256 implementation.\n\nSHA-256\x00```c\n#include <stdint.h>\n#include <str'
+mtp_new3     prose  DIFF@char353: base='ing shipwrecks, guiding sailors through dangerous waters/reefs at night or in fo' || this='ing shipwrecks, guiding sailors through treacherous waters/night.\n    *   *Econo'

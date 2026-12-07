@@ -1,0 +1,86 @@
+{
+ "old": {
+  "code": {
+   "text": "Thinking:\n\n1.  **Analyze the Request:**\n    *   Task: Write a concise C99 function that computes SHA-256 of a byte buffer.\n    *   Constraint: Without external libraries (pure C).\n    *   Requirements: Include helper macros and main transform loop.\n    *   Style: Concise.\n\n2.  **Determine the Scope:**\n    *\u0000```c\n#include <stdint.h>\n#include <string.h>\n\n#define ROTL(x, n) (((x) << (n)) | ((x) >> (32 - (n",
+   "usage": {
+    "prompt_tokens": 41,
+    "completion_tokens": 128,
+    "total_tokens": 169,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "completion_tokens_details": {
+     "reasoning_tokens": 87,
+     "content_tokens": 41
+    },
+    "timings": {
+     "prefill_ms": 618.3,
+     "decode_ms": 3465.4
+    }
+   },
+   "wall": 4.174604892730713
+  },
+  "prose": {
+   "text": "Thinking Process:\n\n1.  **Analyze the Request:**\n    *   Topic: Why lighthouses were important to coastal towns in the 19th century.\n    *   Format: Short essay.\n    *   Length: About 200 words.\n\n2.  **Identify Key Points:**\n    *   Safety of navigation (avoiding shipwrecks).\n    *\u0000**The Beacon of Safety: Lighthouses in the 19th Century**\n\nIn the 19th century, lighthouses served as vital sentinels for coastal towns, playing",
+   "usage": {
+    "prompt_tokens": 40,
+    "completion_tokens": 128,
+    "total_tokens": 168,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "completion_tokens_details": {
+     "reasoning_tokens": 87,
+     "content_tokens": 41
+    },
+    "timings": {
+     "prefill_ms": 196.7,
+     "decode_ms": 1034.7
+    }
+   },
+   "wall": 1.2400996685028076
+  }
+ },
+ "new": {
+  "code": {
+   "text": "Thinking:\n\n1.  **Analyze the Request:**\n    *   Task: Write a concise C99 function that computes SHA-256 of a byte buffer.\n    *   Constraint: Without external libraries (pure C).\n    *   Requirements: Include helper macros and main transform loop.\n    *   Style: Concise.\n\n2.  **Determine the Scope:**\n    *\u0000```c\n#include <stdint.h>\n#include <string.h>\n\n#define ROTL(x, n) (((x) << (n)) | ((x) >> (32 - (n",
+   "usage": {
+    "prompt_tokens": 41,
+    "completion_tokens": 128,
+    "total_tokens": 169,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "completion_tokens_details": {
+     "reasoning_tokens": 87,
+     "content_tokens": 41
+    },
+    "timings": {
+     "prefill_ms": 656.3,
+     "decode_ms": 3196.2
+    }
+   },
+   "wall": 3.9558074474334717
+  },
+  "prose": {
+   "text": "Thinking Process:\n\n1.  **Analyze the Request:**\n    *   Topic: Why lighthouses were important to coastal towns in the 19th century.\n    *   Format: Short essay.\n    *   Length: About 200 words.\n\n2.  **Identify Key Points:**\n    *   Safety of navigation (avoiding shipwrecks).\n    *\u0000**The Beacon of Safety: Lighthouses in the 19th Century**\n\nIn the 19th century, lighthouses served as vital sentinels for coastal towns, playing",
+   "usage": {
+    "prompt_tokens": 40,
+    "completion_tokens": 128,
+    "total_tokens": 168,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "completion_tokens_details": {
+     "reasoning_tokens": 87,
+     "content_tokens": 41
+    },
+    "timings": {
+     "prefill_ms": 179.4,
+     "decode_ms": 1034.2
+    }
+   },
+   "wall": 1.2230536937713623
+  }
+ }
+}
