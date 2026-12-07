@@ -1,6 +1,6 @@
-# BCQ: BC-250-native quant for Qwen4-35B-A3B
+# BCQ: BC-250-native quant format
 
-BCQ is a mixed-codec weight format for **Qwen/Qwen4-35B-A3B**, built for the BC-250 (RADV GFX1013, 40 CUs) and the PreonStar (p36) Vulkan runtime. It is not a GGUF. The quantizer runs one layer at a time on an RTX 3080 10 GB with 32 GB of RAM.
+BCQ is a mixed-codec weight format built for the BC-250 (RADV GFX1013, 40 CUs) and the PreonStar (p36) Vulkan runtime. It is not a GGUF. It is meant for any model that fits on the BC-250. The model-specific parts are a recipe (`code/recipes/<arch>.json`) and the HF modeling code. **Qwen4-35B-A3B is the first model**, and every result below is for it. The quantizer runs one layer at a time on an RTX 3080 10 GB with 32 GB of RAM.
 
 - **[DECISIONS.md](DECISIONS.md):** the plan, the settled facts, the memory budget and the owner decisions.
 - **[RESULTS.md](RESULTS.md):** the P0–P7 results, including the shader microbenchmarks, codec choice, KLD and parity.
@@ -18,7 +18,7 @@ BCQ is a mixed-codec weight format for **Qwen/Qwen4-35B-A3B**, built for the BC-
 
 The experts are rotated with WHT-32. A knapsack over routing importance (P3) sets the codec for each expert.
 
-## Results (v3, KLD vs BF16 top-64 on held-out text)
+## Results: Qwen4-35B-A3B (v3, KLD vs BF16 top-64 on held-out text)
 
 | build | expert bpw | KLD all | KLD non-chat | top-1 all / non-chat | resident |
 |---|---|---|---|---|---|
