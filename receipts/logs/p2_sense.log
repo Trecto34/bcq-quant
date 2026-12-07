@@ -1,0 +1,109 @@
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+01:00:45 P2 none -> nf4b: KLD 0.0000 top1 1.000 (57s)
+[W1207 01:00:46.660040734 CUDACachingAllocator.cpp:623] expandable_segments: memory mapping failed with OOM on device 0 while trying to map 20971520 bytes (free: 34340864, total: 10353246208).
+[W1207 01:00:47.303929618 CUDACachingAllocator.cpp:623] expandable_segments: memory mapping failed with OOM on device 0 while trying to map 20971520 bytes (free: 28049408, total: 10353246208).
+[W1207 01:00:47.306189784 CUDACachingAllocator.cpp:623] expandable_segments: memory mapping failed with OOM on device 0 while trying to map 20971520 bytes (free: 28049408, total: 10353246208).
+Traceback (most recent call last):
+  File "/home/trecto/bcq/code/bcq_quant.py", line 930, in <module>
+    main()
+  File "/home/trecto/bcq/code/bcq_quant.py", line 926, in main
+    globals()['cmd_' + a.cmd](a)
+  File "/home/trecto/bcq/code/bcq_quant.py", line 556, in cmd_sense
+    advance(lm, layer, S, 'eval', ids['eval'], a.bs)
+  File "/home/trecto/bcq/code/bcq_quant.py", line 374, in advance
+    y = lm.run_layer(layer, h.to(lm.dev), ids[b:b + h.shape[0]].to(lm.dev))
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/code/bcq_quant.py", line 219, in run_layer
+    return layer(h, position_embeddings=pe, attention_mask=mask_idx, conv_mask=conv_mask, cache=None, ple_input_ids=ple_ids)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1787, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1798, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/modeling_layers.py", line 124, in forward_with_checkpointing
+    return forward(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/utils/deprecation.py", line 178, in wrapped_func
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/models/qwen4_moe/modeling_qwen4_moe.py", line 1554, in forward
+    hidden_states = self.linear_attn(hidden_states, cache=cache, attention_mask=conv_mask, **kwargs)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1787, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1798, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/kernels/_internals/layer/layer.py", line 616, in new_forward
+    return orig_forward(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/integrations/accelerate.py", line 1012, in wrapped
+    output = forward_func(self, *args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/utils/deprecation.py", line 178, in wrapped_func
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/models/qwen4_moe/modeling_qwen4_moe.py", line 592, in forward
+    chunked_attn_out, chunked_last_recurrent_state = torch_chunk_gated_delta_rule(
+                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1787, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1798, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/kernels/_internals/layer/layer.py", line 854, in forward
+    return kernel_func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1787, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1798, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/kernels/_internals/layer/layer.py", line 856, in forward
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/integrations/hub_kernels.py", line 646, in wrapped
+    return implementation(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/models/qwen4_moe/modeling_qwen4_moe.py", line 331, in torch_chunk_gated_delta_rule
+    ut_system = (k_beta @ key.transpose(-1, -2)) * pairwise_decay
+                 ~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/_native/registry.py", line 1145, in eager_router
+    return _fallback.call_boxed(keyset, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 64.00 MiB. GPU 0 has a total capacity of 9.64 GiB of which 66.75 MiB is free. Process 14348 has 153.16 MiB memory in use. Including non-PyTorch memory, this process has 9.10 GiB memory in use. Of the allocated memory 8.78 GiB is allocated by PyTorch, and 59.76 MiB is reserved by PyTorch but unallocated. expandable_segments is enabled. If instead the process is running out of virtual address space (VSZ), expandable segments may be over-reserving VA (each segment reserves ~9/8 of device memory, times the number of streams); reduce it via PYTORCH_CUDA_ALLOC_CONF expandable_segments_reserve / expandable_segments_reserve_by_class.
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+01:03:40 P2 experts_gate_up -> pv2: KLD 0.3345 top1 0.830 (75s)
+[W1207 01:03:41.266852529 CUDACachingAllocator.cpp:623] expandable_segments: memory mapping failed with OOM on device 0 while trying to map 20971520 bytes (free: 34340864, total: 10353246208).
+[W1207 01:03:41.603095327 CUDACachingAllocator.cpp:623] expandable_segments: memory mapping failed with OOM on device 0 while trying to map 20971520 bytes (free: 36438016, total: 10353246208).
+[W1207 01:03:41.623203970 CUDACachingAllocator.cpp:623] expandable_segments: memory mapping failed with OOM on device 0 while trying to map 20971520 bytes (free: 36438016, total: 10353246208).
+Traceback (most recent call last):
+  File "/home/trecto/bcq/code/bcq_quant.py", line 930, in <module>
+    main()
+  File "/home/trecto/bcq/code/bcq_quant.py", line 926, in main
+    globals()['cmd_' + a.cmd](a)
+  File "/home/trecto/bcq/code/bcq_quant.py", line 547, in cmd_sense
+    layer = lm.load_layer(L)
+            ^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/code/bcq_quant.py", line 189, in load_layer
+    self._load_module(layer, f'{PFX}layers.{i}.', overrides)
+  File "/home/trecto/bcq/code/bcq_quant.py", line 178, in _load_module
+    t = t.to(DT)
+        ^^^^^^^^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB. GPU 0 has a total capacity of 9.64 GiB of which 814.75 MiB is free. Process 14348 has 153.16 MiB memory in use. Including non-PyTorch memory, this process has 8.37 GiB memory in use. Of the allocated memory 8.05 GiB is allocated by PyTorch, and 57.06 MiB is reserved by PyTorch but unallocated. expandable_segments is enabled. If instead the process is running out of virtual address space (VSZ), expandable segments may be over-reserving VA (each segment reserves ~9/8 of device memory, times the number of streams); reduce it via PYTORCH_CUDA_ALLOC_CONF expandable_segments_reserve / expandable_segments_reserve_by_class.
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+01:05:31 P2 experts_down -> pv2: KLD 0.2680 top1 0.844 (73s)
+01:06:32 P2 attn -> nf4b: KLD 0.1156 top1 0.908 (61s)
+01:07:38 P2 gdn -> nf4b: KLD 0.1431 top1 0.903 (66s)
+01:08:42 P2 shared_expert -> nf4b: KLD 0.0887 top1 0.920 (64s)
+01:09:52 P2 router -> nf4b: KLD 0.1342 top1 0.905 (70s)
+01:10:53 P2 hc -> nf4b: KLD 0.4515 top1 0.808 (61s)
+01:10:53 P2 done

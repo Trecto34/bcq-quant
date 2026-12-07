@@ -1,0 +1,98 @@
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+[W1207 01:11:10.599040870 CUDACachingAllocator.cpp:623] expandable_segments: memory mapping failed with OOM on device 0 while trying to map 20971520 bytes (free: 25952256, total: 10353246208).
+[W1207 01:11:10.609597869 CUDACachingAllocator.cpp:623] expandable_segments: memory mapping failed with OOM on device 0 while trying to map 20971520 bytes (free: 30146560, total: 10353246208).
+Traceback (most recent call last):
+  File "/home/trecto/bcq/code/bcq_quant.py", line 933, in <module>
+    main()
+  File "/home/trecto/bcq/code/bcq_quant.py", line 929, in main
+    globals()['cmd_' + a.cmd](a)
+  File "/home/trecto/bcq/code/bcq_quant.py", line 688, in cmd_gptq
+    Q, pk = quant_tensor(W3, codec, rotate, L, H=Hx[si - e0], cb=cb)
+                                                 ~~^^^^^^^^^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 1.98 GiB. GPU 0 has a total capacity of 9.64 GiB of which 408.75 MiB is free. Process 14348 has 153.16 MiB memory in use. Including non-PyTorch memory, this process has 8.76 GiB memory in use. Of the allocated memory 8.43 GiB is allocated by PyTorch, and 75.02 MiB is reserved by PyTorch but unallocated. expandable_segments is enabled. If instead the process is running out of virtual address space (VSZ), expandable segments may be over-reserving VA (each segment reserves ~9/8 of device memory, times the number of streams); reduce it via PYTORCH_CUDA_ALLOC_CONF expandable_segments_reserve / expandable_segments_reserve_by_class.
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+01:13:03 P4 alloc500k layer 0: 77s
+01:15:50 P4 alloc500k layer 1: 167s
+01:17:00 P4 alloc500k layer 2: 70s
+01:18:07 P4 alloc500k layer 3: 67s
+01:19:16 P4 alloc500k layer 4: 69s
+01:20:22 P4 alloc500k layer 5: 66s
+01:21:33 P4 alloc500k layer 6: 71s
+01:22:46 P4 alloc500k layer 7: 73s
+01:23:54 P4 alloc500k layer 8: 68s
+01:24:58 P4 alloc500k layer 9: 64s
+01:26:04 P4 alloc500k layer 10: 66s
+01:27:14 P4 alloc500k layer 11: 70s
+01:28:18 P4 alloc500k layer 12: 64s
+01:29:32 P4 alloc500k layer 13: 74s
+01:30:37 P4 alloc500k layer 14: 66s
+01:31:46 P4 alloc500k layer 15: 69s
+01:32:51 P4 alloc500k layer 16: 65s
+01:34:03 P4 alloc500k layer 17: 71s
+01:35:08 P4 alloc500k layer 18: 65s
+01:36:15 P4 alloc500k layer 19: 67s
+01:37:24 P4 alloc500k layer 20: 69s
+01:38:30 P4 alloc500k layer 21: 66s
+01:39:39 P4 alloc500k layer 22: 69s
+01:40:49 P4 alloc500k layer 23: 70s
+01:42:01 P4 alloc500k layer 24: 72s
+01:43:08 P4 alloc500k layer 25: 66s
+01:44:16 P4 alloc500k layer 26: 69s
+01:45:27 P4 alloc500k layer 27: 71s
+01:46:34 P4 alloc500k layer 28: 67s
+01:47:43 P4 alloc500k layer 29: 68s
+01:48:53 P4 alloc500k layer 30: 70s
+01:50:04 P4 alloc500k layer 31: 71s
+01:51:09 P4 alloc500k layer 32: 65s
+01:52:16 P4 alloc500k layer 33: 67s
+01:53:23 P4 alloc500k layer 34: 67s
+01:54:33 P4 alloc500k layer 35: 71s
+01:55:42 P4 alloc500k layer 36: 69s
+01:56:52 P4 alloc500k layer 37: 69s
+01:57:56 P4 alloc500k layer 38: 65s
+01:59:06 P4 alloc500k layer 39: 70s
+[W1207 01:59:13.178759341 CUDACachingAllocator.cpp:623] expandable_segments: memory mapping failed with OOM on device 0 while trying to map 20971520 bytes (free: 38535168, total: 10353246208).
+[W1207 01:59:13.258883772 CUDACachingAllocator.cpp:623] expandable_segments: memory mapping failed with OOM on device 0 while trying to map 20971520 bytes (free: 38535168, total: 10353246208).
+[W1207 01:59:13.277207749 CUDACachingAllocator.cpp:623] expandable_segments: memory mapping failed with OOM on device 0 while trying to map 20971520 bytes (free: 38535168, total: 10353246208).
+Traceback (most recent call last):
+  File "/home/trecto/bcq/code/bcq_quant.py", line 936, in <module>
+    main()
+  File "/home/trecto/bcq/code/bcq_quant.py", line 932, in main
+    globals()['cmd_' + a.cmd](a)
+  File "/home/trecto/bcq/code/bcq_quant.py", line 723, in cmd_gptq
+    Hq, pk = quant_tensor(lm.head()[None], 'q8r', False, -1)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/code/bcq_quant.py", line 495, in quant_tensor
+    Q, codes, sc = C.rtn(W, codec, grp, cb)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/code/bcq_codecs.py", line 231, in rtn
+    c = torch.clamp(torch.round(W / sk), -127, 127)
+                    ^^^^^^^^^^^^^^^^^^^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 1.89 GiB. GPU 0 has a total capacity of 9.64 GiB of which 716.75 MiB is free. Process 14348 has 153.16 MiB memory in use. Including non-PyTorch memory, this process has 8.46 GiB memory in use. Of the allocated memory 7.98 GiB is allocated by PyTorch, and 211.42 MiB is reserved by PyTorch but unallocated. expandable_segments is enabled. If instead the process is running out of virtual address space (VSZ), expandable segments may be over-reserving VA (each segment reserves ~9/8 of device memory, times the number of streams); reduce it via PYTORCH_CUDA_ALLOC_CONF expandable_segments_reserve / expandable_segments_reserve_by_class.
+PIPELINE_DONE rc=1
+Traceback (most recent call last):
+  File "/home/trecto/bcq/code/bcq_quant.py", line 948, in <module>
+    main()
+  File "/home/trecto/bcq/code/bcq_quant.py", line 938, in main
+    s.add_argument('--bs-train', type=int, default=1)
+  File "/home/trecto/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/argparse.py", line 1500, in add_argument
+    return self._add_action(action)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/argparse.py", line 1885, in _add_action
+    self._optionals._add_action(action)
+  File "/home/trecto/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/argparse.py", line 1705, in _add_action
+    action = super(_ArgumentGroup, self)._add_action(action)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/argparse.py", line 1514, in _add_action
+    self._check_conflict(action)
+  File "/home/trecto/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/argparse.py", line 1654, in _check_conflict
+    conflict_handler(action, confl_optionals)
+  File "/home/trecto/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/argparse.py", line 1663, in _handle_conflict_error
+    raise ArgumentError(action, message % conflict_string)
+argparse.ArgumentError: argument --bs-train: conflicting option string: --bs-train
+PIPELINE_DONE rc=1
+01:59:48 resume from layer 40
+01:59:55 P4 alloc500k: KLD 0.3186 p99 4.767 top1 0.831
+PIPELINE_DONE rc=0

@@ -1,0 +1,43 @@
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+00:53:20 P1 layer 0: 9s, top20% experts take 0.386 of selections
+00:54:12 P1 layer 1: 52s, top20% experts take 0.404 of selections
+00:54:21 P1 layer 2: 9s, top20% experts take 0.390 of selections
+00:54:30 P1 layer 3: 9s, top20% experts take 0.513 of selections
+00:54:38 P1 layer 4: 9s, top20% experts take 0.433 of selections
+00:54:47 P1 layer 5: 9s, top20% experts take 0.448 of selections
+00:54:56 P1 layer 6: 9s, top20% experts take 0.571 of selections
+00:55:05 P1 layer 7: 9s, top20% experts take 0.535 of selections
+00:55:13 P1 layer 8: 9s, top20% experts take 0.460 of selections
+00:55:22 P1 layer 9: 9s, top20% experts take 0.434 of selections
+00:55:30 P1 layer 10: 8s, top20% experts take 0.485 of selections
+00:55:39 P1 layer 11: 9s, top20% experts take 0.431 of selections
+00:55:47 P1 layer 12: 8s, top20% experts take 0.445 of selections
+00:55:55 P1 layer 13: 8s, top20% experts take 0.420 of selections
+00:56:03 P1 layer 14: 8s, top20% experts take 0.372 of selections
+00:56:12 P1 layer 15: 8s, top20% experts take 0.488 of selections
+00:56:20 P1 layer 16: 8s, top20% experts take 0.480 of selections
+00:56:28 P1 layer 17: 8s, top20% experts take 0.461 of selections
+00:56:36 P1 layer 18: 8s, top20% experts take 0.413 of selections
+00:56:44 P1 layer 19: 8s, top20% experts take 0.567 of selections
+00:56:53 P1 layer 20: 8s, top20% experts take 0.531 of selections
+00:57:01 P1 layer 21: 8s, top20% experts take 0.411 of selections
+00:57:09 P1 layer 22: 8s, top20% experts take 0.428 of selections
+00:57:18 P1 layer 23: 8s, top20% experts take 0.452 of selections
+00:57:26 P1 layer 24: 8s, top20% experts take 0.536 of selections
+00:57:34 P1 layer 25: 8s, top20% experts take 0.508 of selections
+00:57:42 P1 layer 26: 8s, top20% experts take 0.448 of selections
+00:57:51 P1 layer 27: 9s, top20% experts take 0.542 of selections
+00:58:00 P1 layer 28: 9s, top20% experts take 0.497 of selections
+00:58:08 P1 layer 29: 8s, top20% experts take 0.533 of selections
+00:58:17 P1 layer 30: 8s, top20% experts take 0.513 of selections
+00:58:25 P1 layer 31: 9s, top20% experts take 0.533 of selections
+00:58:34 P1 layer 32: 9s, top20% experts take 0.548 of selections
+00:58:42 P1 layer 33: 8s, top20% experts take 0.515 of selections
+00:58:50 P1 layer 34: 8s, top20% experts take 0.534 of selections
+00:58:59 P1 layer 35: 9s, top20% experts take 0.488 of selections
+00:59:08 P1 layer 36: 9s, top20% experts take 0.502 of selections
+00:59:17 P1 layer 37: 9s, top20% experts take 0.534 of selections
+00:59:25 P1 layer 38: 8s, top20% experts take 0.467 of selections
+00:59:34 P1 layer 39: 8s, top20% experts take 0.455 of selections
+00:59:43 P1 done

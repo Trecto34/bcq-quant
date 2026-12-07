@@ -1,0 +1,46 @@
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+08:02:46 P4 alloc500k_v2 layer 0: 49s
+08:05:18 P4 alloc500k_v2 layer 1: 152s
+08:06:04 P4 alloc500k_v2 layer 2: 46s
+08:06:52 P4 alloc500k_v2 layer 3: 48s
+08:07:41 P4 alloc500k_v2 layer 4: 49s
+08:08:24 P4 alloc500k_v2 layer 5: 43s
+08:09:13 P4 alloc500k_v2 layer 6: 49s
+08:09:59 P4 alloc500k_v2 layer 7: 46s
+08:10:46 P4 alloc500k_v2 layer 8: 47s
+08:11:28 P4 alloc500k_v2 layer 9: 43s
+08:12:14 P4 alloc500k_v2 layer 10: 45s
+08:15:26 resume from layer 11
+08:16:17 P4 alloc500k_v2 layer 11: 51s
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+08:17:08 P4 alloc500k_v2 layer 12: 51s
+08:17:53 P4 alloc500k_v2 layer 13: 45s
+08:18:41 P4 alloc500k_v2 layer 14: 48s
+08:19:23 P4 alloc500k_v2 layer 15: 42s
+08:20:08 P4 alloc500k_v2 layer 16: 45s
+08:20:51 P4 alloc500k_v2 layer 17: 43s
+08:21:33 P4 alloc500k_v2 layer 18: 42s
+08:22:10 P4 alloc500k_v2 layer 19: 37s
+08:22:50 P4 alloc500k_v2 layer 20: 39s
+08:23:27 P4 alloc500k_v2 layer 21: 37s
+08:24:08 P4 alloc500k_v2 layer 22: 41s
+08:24:44 P4 alloc500k_v2 layer 23: 36s
+08:25:22 P4 alloc500k_v2 layer 24: 38s
+08:25:59 P4 alloc500k_v2 layer 25: 37s
+08:26:35 P4 alloc500k_v2 layer 26: 36s
+08:27:10 P4 alloc500k_v2 layer 27: 35s
+08:27:45 P4 alloc500k_v2 layer 28: 35s
+08:28:18 P4 alloc500k_v2 layer 29: 33s
+08:28:51 P4 alloc500k_v2 layer 30: 33s
+08:29:22 P4 alloc500k_v2 layer 31: 32s
+08:29:57 P4 alloc500k_v2 layer 32: 34s
+08:30:30 P4 alloc500k_v2 layer 33: 33s
+08:31:03 P4 alloc500k_v2 layer 34: 33s
+08:31:35 P4 alloc500k_v2 layer 35: 32s
+08:32:07 P4 alloc500k_v2 layer 36: 32s
+08:32:39 P4 alloc500k_v2 layer 37: 32s
+08:33:11 P4 alloc500k_v2 layer 38: 32s
+08:33:41 P4 alloc500k_v2 layer 39: 31s
+08:33:47 P4 alloc500k_v2: KLD 0.3199 non_chat_kld 0.2052 p99 4.947 top1 0.832

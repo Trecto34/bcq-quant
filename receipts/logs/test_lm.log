@@ -1,0 +1,4 @@
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+layer-major vs HF forward, 2 layers: rel err 0.00e+00
+layer 3: load 1.0s, forward 4x2048 tokens 0.07s, peak mem 4.05 GiB

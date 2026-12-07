@@ -1,0 +1,78 @@
++ source /home/trecto/bcq/.venv/bin/activate
+++ '[' -n x ']'
+++ '[' /home/trecto/bcq/.venv/bin/activate = install.sh ']'
+++ '[' false = true ']'
+++ deactivate nondestructive
+++ unset -f pydoc
+++ '[' -z '' ']'
+++ '[' -z '' ']'
+++ hash -r
+++ '[' -z '' ']'
+++ unset VIRTUAL_ENV
+++ unset VIRTUAL_ENV_PROMPT
+++ '[' '!' nondestructive = nondestructive ']'
+++ VIRTUAL_ENV=/home/trecto/bcq/.venv
+++ '[' linux-gnu = cygwin ']'
+++ '[' linux-gnu = msys ']'
+++ export VIRTUAL_ENV
+++ '[' false = true ']'
+++ _OLD_VIRTUAL_PATH=/home/trecto/.local/bin:/home/trecto/.cargo/bin:/home/trecto/.npm-global/bin:/home/trecto/.local/bin:/opt/rocm/bin:/usr/local/bin:/usr/bin:/bin
+++ PATH=/home/trecto/bcq/.venv/bin:/home/trecto/.local/bin:/home/trecto/.cargo/bin:/home/trecto/.npm-global/bin:/home/trecto/.local/bin:/opt/rocm/bin:/usr/local/bin:/usr/bin:/bin
+++ export PATH
+++ '[' x '!=' x ']'
++++ basename /home/trecto/bcq/.venv
+++ VIRTUAL_ENV_PROMPT=.venv
+++ export VIRTUAL_ENV_PROMPT
+++ '[' -z '' ']'
+++ '[' -z 1 ']'
+++ alias pydoc
+++ true
+++ hash -r
++ uv pip install torch --index-url https://download.pytorch.org/whl/cu128
+Resolved 29 packages in 2.43s
+Downloading sympy (6.0MiB)
+Downloading networkx (2.0MiB)
+Downloading nvidia-nvjitlink-cu12 (37.4MiB)
+Downloading setuptools (1.2MiB)
+Downloading torch (782.3MiB)
+Downloading triton (179.6MiB)
+Downloading nvidia-nvshmem-cu12 (132.7MiB)
+ Downloaded setuptools
+Downloading nvidia-cusparse-cu12 (274.9MiB)
+Downloading cuda-bindings (7.3MiB)
+ Downloaded nvidia-nvjitlink-cu12
+ Downloaded networkx
+ Downloaded sympy
+Downloading nvidia-curand-cu12 (60.7MiB)
+ Downloaded cuda-bindings
+ Downloaded nvidia-nvshmem-cu12
+Downloading nvidia-cufile-cu12 (1.1MiB)
+Downloading nvidia-cudnn-cu12 (627.4MiB)
+ Downloaded nvidia-cufile-cu12
+Downloading nvidia-cusolver-cu12 (255.1MiB)
+Downloading nvidia-cuda-cupti-cu12 (9.8MiB)
+ Downloaded nvidia-cusparse-cu12
+ Downloaded nvidia-curand-cu12
+Downloading nvidia-cuda-cupti-cu12 (9.8MiB)
+Downloading nvidia-cufft-cu12 (184.2MiB)
+Downloading nvidia-nccl-cu12 (283.0MiB)
+error: Failed to download `nvidia-cusparselt-cu12==0.7.1`
+  cause: Request failed after 3 retries in 127.4s
+  cause: Failed to fetch: https://pypi.nvidia.com/nvidia-cusparselt-cu12/nvidia_cusparselt_cu12-0.7.1-py3-none-manylinux2014_x86_64.whl
+  cause: error sending request for url (https://pypi.nvidia.com/nvidia-cusparselt-cu12/nvidia_cusparselt_cu12-0.7.1-py3-none-manylinux2014_x86_64.whl)
+  cause: operation timed out
+
+hint: `nvidia-cusparselt-cu12` (v0.7.1) was included because `torch` (v2.11.0+cu128) depends on `nvidia-cusparselt-cu12`
++ uv pip install git+https://github.com/huggingface/transformers accelerate pyarrow
+   Updating https://github.com/huggingface/transformers (HEAD)
+    Updated https://github.com/huggingface/transformers (de0b9ea10c6c6f15c4930a55f7649c9cec1cae87)
+Resolved 62 packages in 518ms
+Downloading pyarrow (52.5MiB)
+ Downloaded pyarrow
+Prepared 1 package in 659ms
+Installed 1 package in 10ms
+ + pyarrow==26.0.1
++ python -c 'import torch,transformers;print(torch.__version__,torch.version.cuda,torch.cuda.is_available(),transformers.__version__)'
+2.15.0+cu132 13.2 True 5.27.0.dev0
++ python -c 'import transformers.models.qwen4_moe.modeling_qwen4_moe as m;print('\''qwen4_moe ok'\'')'
+qwen4_moe ok

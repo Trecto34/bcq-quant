@@ -1,0 +1,139 @@
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+[W1207 02:15:18.088169026 CUDACachingAllocator.cpp:623] expandable_segments: memory mapping failed with OOM on device 0 while trying to map 20971520 bytes (free: 23855104, total: 10353246208).
+[W1207 02:15:18.088387528 CUDACachingAllocator.cpp:623] expandable_segments: memory mapping failed with OOM on device 0 while trying to map 20971520 bytes (free: 23855104, total: 10353246208).
+Traceback (most recent call last):
+  File "/home/trecto/bcq/code/bcq_quant.py", line 947, in <module>
+    main()
+  File "/home/trecto/bcq/code/bcq_quant.py", line 943, in main
+    globals()['cmd_' + a.cmd](a)
+  File "/home/trecto/bcq/code/bcq_quant.py", line 862, in cmd_polish
+    out = lm.run_layer(layer, x, ids['calib'][sel].to(lm.dev))
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/code/bcq_quant.py", line 219, in run_layer
+    return layer(h, position_embeddings=pe, attention_mask=mask_idx, conv_mask=conv_mask, cache=None, ple_input_ids=ple_ids)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1787, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1798, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/modeling_layers.py", line 124, in forward_with_checkpointing
+    return forward(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/utils/deprecation.py", line 178, in wrapped_func
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/models/qwen4_moe/modeling_qwen4_moe.py", line 1568, in forward
+    hidden_states = self.mlp(hidden_states)
+                    ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1787, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1798, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/models/qwen4_moe/modeling_qwen4_moe.py", line 741, in forward
+    expert_output = self.experts(hidden_states_reshaped, selected_experts, routing_weights)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1787, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1798, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/code/bcq_quant.py", line 841, in fwd
+    y = F.linear(ex.act_fn(g) * u, qd(rd)[0].to(hidden.dtype)) * top_k_weights[tok, kp][:, None]
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 20.00 MiB. GPU 0 has a total capacity of 9.64 GiB of which 22.75 MiB is free. Process 14348 has 153.16 MiB memory in use. Including non-PyTorch memory, this process has 9.14 GiB memory in use. Of the allocated memory 8.86 GiB is allocated by PyTorch, and 17.72 MiB is reserved by PyTorch but unallocated. expandable_segments is enabled. If instead the process is running out of virtual address space (VSZ), expandable segments may be over-reserving VA (each segment reserves ~9/8 of device memory, times the number of streams); reduce it via PYTORCH_CUDA_ALLOC_CONF expandable_segments_reserve / expandable_segments_reserve_by_class.
+PIPELINE_DONE rc=1
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+02:24:30 P5 layer 0 epoch 0: rel mse 0.00530
+02:32:56 P5 layer 0 epoch 1: rel mse 0.00484
+02:33:09 P5 layer 0: 1034s
+=== restart quick polish
+02:33:23 resume from layer 1
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+02:35:34 P5 layer 1 epoch 0: rel mse 0.00378
+02:35:59 P5 layer 1: 156s
+02:37:22 P5 layer 2 epoch 0: rel mse 0.00533
+02:37:35 P5 layer 2: 96s
+02:38:53 P5 layer 3 epoch 0: rel mse 0.00758
+02:39:06 P5 layer 3: 90s
+02:40:26 P5 layer 4 epoch 0: rel mse 0.00826
+02:40:38 P5 layer 4: 93s
+02:42:01 P5 layer 5 epoch 0: rel mse 0.01003
+02:42:13 P5 layer 5: 95s
+02:43:27 P5 layer 6 epoch 0: rel mse 0.01062
+02:43:40 P5 layer 6: 87s
+02:44:55 P5 layer 7 epoch 0: rel mse 0.01181
+02:45:08 P5 layer 7: 88s
+02:46:29 P5 layer 8 epoch 0: rel mse 0.01367
+02:46:41 P5 layer 8: 94s
+02:48:01 P5 layer 9 epoch 0: rel mse 0.01692
+02:48:13 P5 layer 9: 92s
+02:49:31 P5 layer 10 epoch 0: rel mse 0.01904
+02:49:43 P5 layer 10: 90s
+02:51:02 P5 layer 11 epoch 0: rel mse 0.02543
+02:51:15 P5 layer 11: 92s
+02:52:33 P5 layer 12 epoch 0: rel mse 0.03485
+02:52:45 P5 layer 12: 90s
+02:54:07 P5 layer 13 epoch 0: rel mse 0.05124
+02:54:20 P5 layer 13: 95s
+02:55:42 P5 layer 14 epoch 0: rel mse 0.03222
+02:55:54 P5 layer 14: 94s
+02:57:09 P5 layer 15 epoch 0: rel mse 0.03667
+02:57:21 P5 layer 15: 87s
+02:58:39 P5 layer 16 epoch 0: rel mse 0.04614
+02:58:51 P5 layer 16: 90s
+03:00:07 P5 layer 17 epoch 0: rel mse 0.07267
+03:00:19 P5 layer 17: 88s
+03:01:39 P5 layer 18 epoch 0: rel mse 0.07369
+03:01:52 P5 layer 18: 93s
+03:03:01 P5 layer 19 epoch 0: rel mse 0.07996
+03:03:12 P5 layer 19: 81s
+03:04:28 P5 layer 20 epoch 0: rel mse 0.08873
+03:04:39 P5 layer 20: 87s
+03:05:54 P5 layer 21 epoch 0: rel mse 0.11682
+03:06:06 P5 layer 21: 86s
+03:07:15 P5 layer 22 epoch 0: rel mse 0.13801
+03:07:27 P5 layer 22: 81s
+03:08:37 P5 layer 23 epoch 0: rel mse 0.16866
+03:08:49 P5 layer 23: 82s
+03:09:58 P5 layer 24 epoch 0: rel mse 0.16682
+03:10:10 P5 layer 24: 81s
+03:11:24 P5 layer 25 epoch 0: rel mse 0.13402
+03:11:36 P5 layer 25: 86s
+03:12:52 P5 layer 26 epoch 0: rel mse 0.14913
+03:13:04 P5 layer 26: 89s
+03:14:15 P5 layer 27 epoch 0: rel mse 0.14751
+03:14:27 P5 layer 27: 83s
+03:15:37 P5 layer 28 epoch 0: rel mse 0.14813
+03:15:48 P5 layer 28: 81s
+03:17:00 P5 layer 29 epoch 0: rel mse 0.12887
+03:17:12 P5 layer 29: 83s
+03:18:26 P5 layer 30 epoch 0: rel mse 0.12839
+03:18:38 P5 layer 30: 86s
+03:19:49 P5 layer 31 epoch 0: rel mse 0.13486
+03:20:01 P5 layer 31: 83s
+03:21:13 P5 layer 32 epoch 0: rel mse 0.13838
+03:21:24 P5 layer 32: 84s
+03:22:40 P5 layer 33 epoch 0: rel mse 0.10234
+03:22:52 P5 layer 33: 87s
+03:24:05 P5 layer 34 epoch 0: rel mse 0.10749
+03:24:17 P5 layer 34: 86s
+03:25:30 P5 layer 35 epoch 0: rel mse 0.11025
+03:25:42 P5 layer 35: 85s
+03:26:52 P5 layer 36 epoch 0: rel mse 0.12157
+03:27:04 P5 layer 36: 82s
+03:28:13 P5 layer 37 epoch 0: rel mse 0.11999
+03:28:24 P5 layer 37: 80s
+03:29:35 P5 layer 38 epoch 0: rel mse 0.12054
+03:29:47 P5 layer 38: 82s
+03:31:02 P5 layer 39 epoch 0: rel mse 0.13475
+03:31:15 P5 layer 39: 88s
+03:31:20 P5 alloc500k: KLD 0.3291 p99 4.946 top1 0.834
+PIPELINE_DONE rc=0

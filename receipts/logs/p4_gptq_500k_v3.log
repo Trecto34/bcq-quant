@@ -1,0 +1,43 @@
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+08:40:30 P4 alloc500k_v2-v3 layer 0: 39s
+08:42:01 P4 alloc500k_v2-v3 layer 1: 91s
+08:42:34 P4 alloc500k_v2-v3 layer 2: 33s
+08:43:06 P4 alloc500k_v2-v3 layer 3: 32s
+08:43:39 P4 alloc500k_v2-v3 layer 4: 32s
+08:44:11 P4 alloc500k_v2-v3 layer 5: 33s
+08:44:45 P4 alloc500k_v2-v3 layer 6: 33s
+08:45:17 P4 alloc500k_v2-v3 layer 7: 32s
+08:45:49 P4 alloc500k_v2-v3 layer 8: 32s
+08:46:20 P4 alloc500k_v2-v3 layer 9: 31s
+08:46:52 P4 alloc500k_v2-v3 layer 10: 32s
+08:47:22 P4 alloc500k_v2-v3 layer 11: 30s
+08:47:54 P4 alloc500k_v2-v3 layer 12: 31s
+08:48:26 P4 alloc500k_v2-v3 layer 13: 32s
+08:48:58 P4 alloc500k_v2-v3 layer 14: 32s
+08:49:28 P4 alloc500k_v2-v3 layer 15: 30s
+08:50:00 P4 alloc500k_v2-v3 layer 16: 32s
+08:50:32 P4 alloc500k_v2-v3 layer 17: 32s
+08:51:04 P4 alloc500k_v2-v3 layer 18: 32s
+08:51:35 P4 alloc500k_v2-v3 layer 19: 31s
+08:52:08 P4 alloc500k_v2-v3 layer 20: 33s
+08:52:39 P4 alloc500k_v2-v3 layer 21: 31s
+08:53:11 P4 alloc500k_v2-v3 layer 22: 32s
+08:53:42 P4 alloc500k_v2-v3 layer 23: 31s
+08:54:14 P4 alloc500k_v2-v3 layer 24: 32s
+08:54:47 P4 alloc500k_v2-v3 layer 25: 33s
+08:55:20 P4 alloc500k_v2-v3 layer 26: 32s
+08:55:51 P4 alloc500k_v2-v3 layer 27: 32s
+08:56:24 P4 alloc500k_v2-v3 layer 28: 33s
+08:56:57 P4 alloc500k_v2-v3 layer 29: 33s
+08:57:30 P4 alloc500k_v2-v3 layer 30: 33s
+08:58:01 P4 alloc500k_v2-v3 layer 31: 31s
+08:58:34 P4 alloc500k_v2-v3 layer 32: 34s
+08:59:08 P4 alloc500k_v2-v3 layer 33: 33s
+08:59:42 P4 alloc500k_v2-v3 layer 34: 34s
+09:00:13 P4 alloc500k_v2-v3 layer 35: 31s
+09:00:44 P4 alloc500k_v2-v3 layer 36: 31s
+09:01:16 P4 alloc500k_v2-v3 layer 37: 31s
+09:01:48 P4 alloc500k_v2-v3 layer 38: 32s
+09:02:19 P4 alloc500k_v2-v3 layer 39: 31s
+09:02:24 P4 alloc500k_v2-v3: KLD 0.2830 non_chat_kld 0.1775 p99 4.255 top1 0.841

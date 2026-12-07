@@ -1,0 +1,8 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+23:46:10 chat_agent: 4692 docs -> calib 18 x 2048, eval 8 x 1024
+23:46:10 code: 290 docs -> calib 14 x 2048, eval 7 x 1024
+23:46:10 docs_local: 119 docs -> calib 6 x 2048, eval 3 x 1024
+23:46:10 reasoning: 3000 docs -> calib 10 x 2048, eval 5 x 1024
+23:46:10 multilingual: 1991 docs -> calib 10 x 2048, eval 5 x 1024
+23:46:10 wiki_en: 2598 docs -> calib 6 x 2048, eval 4 x 1024
+23:46:10 corpus: calib 64 x 2048 = 131072 tok, eval 32 x 1024
