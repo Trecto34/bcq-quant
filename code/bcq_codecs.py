@@ -4,6 +4,7 @@ Codecs (bits per weight incl. f16 scales):
   q8r   8.125  int8 symmetric, g128 RTN (router, head, HC, attn, shared_expert, small/sensitive tensors)
   q6r   6.125  int6 symmetric (-31..31), g128 GPTQ (sensitive trunk: GDN)
   nf4b  4.125  NF4 levels x group scale (hot experts, fallback trunk)
+  pv3   3.125  2D pair-VQ, 64 entries (v4 candidate: fills the pv25 -> nf4b gap)
   pv25  2.625  2D pair-VQ, 32 entries (warm experts)
   pv2   2.125  2D pair-VQ, 16 entries (cold experts)
 Pairs are adjacent k (2i, 2i+1), as the GEMV shader reads them (f16vec2 of x).
@@ -14,7 +15,8 @@ group's k set may be strided.
 import math
 import torch
 
-BITS = {'q8r': 8.125, 'q6r': 6.125, 'nf4b': 4.125, 'pv25': 2.625, 'pv2': 2.125}
+BITS = {'q8r': 8.125, 'q6r': 6.125, 'nf4b': 4.125, 'pv3': 3.125, 'pv25': 2.625, 'pv2': 2.125}
+PV_K = {'pv2': 16, 'pv25': 32, 'pv3': 64}   # pair-VQ codebook entries
 NF4 = torch.tensor([-1.0, -0.6962, -0.5251, -0.3949, -0.2844, -0.1848, -0.0911, 0.0,
                     0.0796, 0.1609, 0.2461, 0.3379, 0.4407, 0.5626, 0.7230, 1.0]).half().float()
 G = 128
@@ -215,7 +217,7 @@ def gptq(W, H, codec, grp, cb=None, damp=0.08, block=128):
     U = torch.linalg.cholesky(Hinv, upper=True)
     del H, L, Hinv
     gk = grp.to(W.device)
-    pair = codec in ('pv2', 'pv25')
+    pair = codec in PV_K
     Q = torch.zeros_like(W)
     codes = torch.zeros(E, R, K // 2 if pair else K, dtype=torch.uint8, device=W.device)
     nf4_mid = (NF4.to(W.device)[1:] + NF4.to(W.device)[:-1]) / 2 if codec == 'nf4b' else None
@@ -261,7 +263,7 @@ def rtn(W, codec, grp, cb=None):
     d = torch.ones(E, K, device=W.device)
     s = group_scales(W, codec, grp.to(W.device), d, cb=cb)
     sk = s[:, :, grp.to(W.device)]                          # [E,R,K]
-    if codec in ('pv2', 'pv25'):
+    if codec in PV_K:
         t = (W / sk).reshape(E, R, K // 2, 2)
         idx = torch.stack([torch.cdist(t[e].reshape(-1, 2), cb).argmin(1) for e in range(E)]).reshape(E, R, K // 2)
         Q = cb[idx].reshape(E, R, K) * sk
@@ -277,6 +279,116 @@ def rtn(W, codec, grp, cb=None):
     return lv[c] * sk, c.to(torch.uint8), s.half()
 
 
+# ---------------- P5b: Hessian-space pair-flip refinement (unfrozen pair-VQ codes) ----------------
+
+def pv_energy(Wh, Hqq, T):
+    """Per-row objective ||Wh X_q - W X_t||^2 minus its Wh-free constant: Wh H_qq Wh^T - 2 Wh.T, T = W H_tq. [E,R]"""
+    return ((Wh @ Hqq) * Wh).sum(-1) - 2 * (Wh * T).sum(-1)
+
+
+def refit_scales(codes, s, cb, grp, Hqq, T):
+    """Exact per-row LS for the group scales with the codes held fixed (the full-H objective of pv_energy).
+    group_scales' 3-iter refine re-assigns codes to the nearest centroid, which would undo the flips.
+    codes [E,R,K/2] long, s [E,R,ng]. A row keeps its old scales unless the new f16 ones are positive and lower."""
+    Q = cb[codes].flatten(-2)                                   # [E,R,K] unscaled
+    ng = s.shape[-1]
+    idx = [(grp == g).nonzero()[:, 0] for g in range(ng)]
+    A = Q.new_zeros(*Q.shape[:2], ng, ng)
+    c = Q.new_zeros(*Q.shape[:2], ng)
+    for g, ig in enumerate(idx):
+        P = Q[..., ig] @ Hqq[:, ig, :]                          # [E,R,K]
+        for g2, ig2 in enumerate(idx):
+            A[..., g, g2] = (P[..., ig2] * Q[..., ig2]).sum(-1)
+        c[..., g] = (Q[..., ig] * T[..., ig]).sum(-1)
+    A = (A + A.transpose(-1, -2)) / 2
+    s_new = torch.linalg.solve_ex(A, c[..., None])[0][..., 0].half().float()  # singular rows -> rejected below
+    en = lambda sv: (sv[..., None, :] @ A @ sv[..., :, None])[..., 0, 0] - 2 * (sv * c).sum(-1)
+    ok = torch.isfinite(s_new).all(-1) & (s_new > 1e-10).all(-1) & (en(s_new) < en(s))
+    return torch.where(ok[..., None], s_new, s)
+
+
+def flip_refine(W, Hqq, Htq, codes, s, cb, grp, passes=3, nn=4):
+    """Coordinate descent over pair-VQ indices in Hessian space, alternating with refit_scales.
+    Minimizes ||Wh X_q - W X_t||_F^2 (+ damping folded into Hqq/Htq): the student's quantized inputs X_q
+    against the teacher's inputs X_t, so it repairs both GPTQ's greedy rounding and cross-layer drift.
+    W [E,R,K] teacher weights, Hqq = X_q^T X_q, Htq = X_t^T X_q [E,K,K], all in the (rotated) code basis.
+    codes [E,R,K/2], s [E,R,ng]. Each pair tries its centroid's nn nearest codebook neighbours, all rows at once.
+    Returns (codes uint8, scales f16, energy before [E,R], energy after [E,R], accepted flips)."""
+    E, R, K = W.shape
+    grp = grp.to(W.device)
+    gl = grp.tolist()
+    T = W @ Htq
+    d = torch.cdist(cb, cb)
+    d.fill_diagonal_(float('inf'))
+    nbr = d.topk(min(nn, len(cb) - 1), largest=False).indices  # [k, nn]
+    codes, s = codes.long().clone(), s.float().clone()
+    deq = lambda: cb[codes].flatten(-2) * s[..., grp]
+    f0 = pv_energy(deq(), Hqq, T)
+    flips = 0
+    for _ in range(passes):
+        Rm = deq() @ Hqq - T                                    # half-gradient, kept exact under flips
+        for j in range(K // 2):
+            c0 = 2 * j
+            assert gl[c0] == gl[c0 + 1], 'pairs never straddle scale groups'
+            cur = codes[:, :, j]
+            cand = nbr[cur]                                     # [E,R,nn]
+            dl = (cb[cand] - cb[cur][:, :, None, :]) * s[:, :, gl[c0], None, None]  # [E,R,nn,2]
+            Hb = Hqq[:, c0:c0 + 2, c0:c0 + 2]
+            dE = 2 * (dl * Rm[:, :, None, c0:c0 + 2]).sum(-1) + torch.einsum('erci,eij,ercj->erc', dl, Hb, dl)
+            best, bi = dE.min(-1)
+            acc = best < 0
+            n_acc = int(acc.sum())
+            if not n_acc:
+                continue
+            step = dl.gather(2, bi[:, :, None, None].expand(E, R, 1, 2))[:, :, 0] * acc[..., None]
+            Rm += step @ Hqq[:, c0:c0 + 2, :]
+            codes[:, :, j] = torch.where(acc, cand.gather(2, bi[..., None])[..., 0], cur)
+            flips += n_acc
+        s = refit_scales(codes, s, cb, grp, Hqq, T)
+    return codes.to(torch.uint8), s.half(), f0, pv_energy(deq(), Hqq, T), flips
+
+
+def _test_flip():
+    """flip_refine: dE is exact, the objective never rises, and with no tokens (H = lam I) it is plain MSE."""
+    torch.manual_seed(0)
+    dev = 'cuda' if torch.cuda.is_available() else 'cpu'
+    E, R, K, N = 2, 32, 256, 600
+    W = torch.randn(E, R, K, device=dev)
+    Xt = torch.randn(E, N, K, device=dev) * torch.linspace(0.3, 2, K, device=dev)
+    Xq = Xt + 0.3 * torch.randn_like(Xt)                     # drifted student inputs
+    lam = 0.05 * (Xq.pow(2).sum(1).mean(-1))[:, None, None] * torch.eye(K, device=dev)
+    Hqq, Htq = Xq.transpose(1, 2) @ Xq + lam, Xt.transpose(1, 2) @ Xq + lam
+    true = lambda Wh: ((Wh @ Xq.transpose(1, 2) - W @ Xt.transpose(1, 2)) ** 2).sum() + \
+        (lam[:, :1, :1] * (Wh - W) ** 2).sum()
+    for codec in ('pv2', 'pv3'):
+        grp, cb = xcoal_groups(K, codec), gauss_codebook(PV_K[codec], dev)
+        Q0, codes, sc = gptq(W, Hqq, codec, grp, cb)       # GPTQ on X_q alone (what P4 does)
+        deq = lambda c, sv: cb[c.long()].flatten(-2) * sv.float()[..., grp]
+        # dE formula vs brute force for one flip
+        T = W @ Htq
+        Wh = deq(codes, sc)
+        c2 = codes.clone()
+        c2[0, 3, 5] = (c2[0, 3, 5].long() + 1) % PV_K[codec]
+        Wh2 = deq(c2, sc)
+        dl = (Wh2 - Wh)[0, 3, 10:12]
+        Rm = Wh @ Hqq - T
+        dE = 2 * dl @ Rm[0, 3, 10:12] + dl @ Hqq[0, 10:12, 10:12] @ dl
+        brute = pv_energy(Wh2, Hqq, T)[0, 3] - pv_energy(Wh, Hqq, T)[0, 3]
+        assert torch.allclose(dE, brute, rtol=1e-3, atol=1e-2), (dE, brute)
+        codes1, s1, f0, f1, flips = flip_refine(W, Hqq, Htq, codes, sc, cb, grp)
+        t0, t1 = true(Q0).item(), true(deq(codes1, s1)).item()
+        print(f'flip {codec}: objective {t0:.4g} -> {t1:.4g} ({100 * (1 - t1 / t0):.1f}% lower), {flips} flips')
+        assert (f1 <= f0 + 1e-3 * f0.abs()).all() and t1 < t0
+    # no tokens: H_qq = H_tq = lam I -> plain weight MSE; every flip must lower ||Wh - W||^2
+    Hl = torch.eye(K, device=dev).expand(E, K, K).contiguous()
+    grp, cb = xcoal_groups(K, 'pv2'), gauss_codebook(16, dev)
+    _, codes, sc = rtn(W, 'pv2', grp, cb)
+    codes1, s1, _, _, _ = flip_refine(W, Hl, Hl, codes, sc, cb, grp)
+    mse = lambda c, sv: ((cb[c.long()].flatten(-2) * sv.float()[..., grp] - W) ** 2).sum().item()
+    assert mse(codes1, s1) <= mse(codes, sc) * (1 + 1e-4)
+    print('flip test ok')
+
+
 def _selftest():
     torch.manual_seed(0)
     dev = 'cuda' if torch.cuda.is_available() else 'cpu'
@@ -289,19 +401,19 @@ def _selftest():
     Hr = rot_hessian(H, s)
     Wr = rot(W, s)
     ref = lambda Wh: (((W - Wh) @ X.transpose(1, 2)) ** 2).mean() / ((W @ X.transpose(1, 2)) ** 2).mean()
-    for codec in ('q6r', 'nf4b', 'pv25', 'pv2'):
+    for codec in ('q6r', 'nf4b', 'pv3', 'pv25', 'pv2'):
         grp = xcoal_groups(K, codec)
         # verify stable argsort keeps (2i, 2i+1) adjacent
         order = torch.argsort(grp, stable=True)
         assert (order[1::2] - order[0::2] == 1).all(), f'pair broken for {codec}'
-        cb = gauss_codebook(32 if codec == 'pv25' else 16, dev) if codec.startswith('pv') else None
+        cb = gauss_codebook(PV_K[codec], dev) if codec in PV_K else None
         Qg, codes, sc = gptq(Wr, Hr, codec, grp, cb)
         Qr, _, _ = rtn(Wr, codec, grp, cb)
         eg, er = ref(unrot(Qg, s)).item(), ref(unrot(Qr, s)).item()
         print(f'{codec}: rtn {er:.5f} gptq {eg:.5f}')
         assert eg < er, codec
     for Ktest in (512, 2048, 4096, 1536):
-        for codec in ('q6r', 'nf4b', 'pv2', 'pv25'):
+        for codec in ('q6r', 'nf4b', 'pv2', 'pv25', 'pv3'):
             g = xcoal_groups(Ktest, codec)
             assert torch.bincount(g).eq(128).all(), (Ktest, codec)
     print('selftest ok')
@@ -309,3 +421,4 @@ def _selftest():
 
 if __name__ == '__main__':
     _selftest()
+    _test_flip()

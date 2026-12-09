@@ -35,6 +35,9 @@ PFX = 'model.language_model.'
 # P0.3 relative weighted error per codec (rotated gate_up / unrotated down), used by alloc
 RATIO = {'gate_up': {'pv2': 0.104, 'pv25': 0.054, 'nf4b': 0.0078},
          'down': {'pv2': 0.098, 'pv25': 0.051, 'nf4b': 0.0068}}
+# pv3 from the held-out GPTQ sweep (bench/codec_sweep.py, L0+L3, 32 experts each): err/pv2 = 0.253 gu, 0.263 dn
+RATIO['gate_up']['pv3'] = 0.253 * RATIO['gate_up']['pv2']
+RATIO['down']['pv3'] = 0.263 * RATIO['down']['pv2']
 
 # tensor name (inside a layer) -> (codec, rotate). First match wins. Experts come from allocation.json.
 # Derived from P2 sensitivity (runs/p2_sense.json): shared_expert + attn -> q8r, gdn -> q6r, HC/router/ple -> q8r.
@@ -260,7 +263,7 @@ def patch_experts(layer, cb):
             w = top_k_weights[tok, kp]
             out.index_add_(0, tok, (F.linear(a, ex.down_proj[e]) * w[:, None]).to(out.dtype))
             if cb is not None:
-                cb(e, x, a, w)
+                cb(e, x, a, w, tok)
         return out
 
     ex.forward = fwd
@@ -378,10 +381,12 @@ def batches(lst, bs):
         yield b, torch.cat(lst[b:b + bs], 0)
 
 
-def advance(lm, layer, streams, name, ids, bs, keep=True):
-    """Run one layer over a whole set; replace the stream if keep."""
+def advance(lm, layer, streams, name, ids, bs, keep=True, pre=None):
+    """Run one layer over a whole set; replace the stream if keep. pre(b, n) runs before each batch."""
     out = []
     for b, h in batches(streams.h[name], bs):
+        if pre is not None:
+            pre(b, h.shape[0])
         y = lm.run_layer(layer, h.to(lm.dev), ids[b:b + h.shape[0]].to(lm.dev))
         out += list(y.cpu().split(1, 0))
     if keep:
@@ -450,9 +455,20 @@ def cmd_stats(a):
         st = {'mass': torch.zeros(E, device=lm.dev, dtype=torch.float64), 'cnt': torch.zeros(E, device=lm.dev, dtype=torch.float64),
               'xgu': torch.zeros(E, Hd, device=lm.dev, dtype=torch.float64), 'xdn': torch.zeros(E, I, device=lm.dev, dtype=torch.float64)}
         lin = {}
+        # per-domain routing mass (cal4a corpora carry per-token domain labels) for P3's domain-max term
+        dom = corp.get('calib_dom')
+        cur = {}
+        if dom is not None:
+            st['mass_d'] = torch.zeros(len(corp['meta']['domains']), E, device=lm.dev, dtype=torch.float64)
 
-        def ecb(e, x, act, w):
+        def pre(b, n):
+            if dom is not None:
+                cur['dom'] = dom[b:b + n].reshape(-1).long().to(lm.dev)
+
+        def ecb(e, x, act, w, tok):
             st['mass'][e] += w.double().sum()
+            if dom is not None:
+                st['mass_d'][:, e].index_add_(0, cur['dom'][tok], w.double())
             st['cnt'][e] += len(w)
             st['xgu'][e] += x.double().pow(2).sum(0)
             st['xdn'][e] += act.double().pow(2).sum(0)
@@ -465,7 +481,7 @@ def cmd_stats(a):
 
         un1, un2 = patch_experts(layer, ecb), linear_hooks(layer, lcb)
         with torch.no_grad():
-            advance(lm, layer, S, 'calib', ids['calib'], a.bs)
+            advance(lm, layer, S, 'calib', ids['calib'], a.bs, pre=pre)
         un1(), un2()
         with torch.no_grad():
             advance(lm, layer, S, 'eval', ids['eval'], a.bs * 2)
@@ -502,9 +518,9 @@ def cmd_stats(a):
 # ======================================================================================
 
 def codebooks_for(W, codec, rotate, dev):
-    if codec not in ('pv2', 'pv25'):
+    if codec not in C.PV_K:
         return None
-    k = 32 if codec == 'pv25' else 16
+    k = C.PV_K[codec]
     if rotate:
         return C.gauss_codebook(k, dev)
     return C.fit_codebook(W, k, dev, grp=C.xcoal_groups(W.shape[-1], codec))
@@ -620,17 +636,25 @@ def cmd_alloc(a):
                         'down': float(sd['experts_down']['kld'])}
     items = []  # (layer, expert, proj, kld_share, n_weights)
     for L, s in enumerate(st):
+        mass = s['mass'].double()
+        if a.lam is not None:
+            # domain-max routing: an expert one domain leans on is not starved by pooled counts
+            pd = s['mass_d'].double()
+            pd = pd / pd.sum(1, keepdim=True).clamp_min(1e-30)  # p_{e,d}: routing share within domain d
+            pd = pd[pd.sum(1) > 0]  # domains absent from the corpus do not vote
+            mass = (a.lam * pd.mean(0) + (1 - a.lam) * pd.amax(0)).pow(a.alpha)
         for proj, key, nw in (('gate_up', 'imp_gu', 1024 * 2048), ('down', 'imp_dn', 2048 * 512)):
-            raw = s['mass'].double() * s[key].double()
+            raw = mass * s[key].double()
             denom = float(raw.sum().clamp_min(1e-30))
             for e in range(E):
                 share = (proj_kld[proj] / n_layers) * (float(raw[e]) / denom)
                 items.append((L, e, proj, share, nw))
-    ladder = ['pv2', 'pv25', 'nf4b']
+    ladder = a.ladder.split(',')
     total_w = sum(it[4] for it in items)
     budget = a.bpw * total_w
     tier = [0] * len(items)
-    used = sum(C.BITS['pv2'] * it[4] for it in items)
+    used = sum(C.BITS[ladder[0]] * it[4] for it in items)
+    assert used <= budget, f'--bpw {a.bpw} is below the ladder floor {ladder[0]}'
     import heapq
 
     def gain(k):
@@ -651,7 +675,7 @@ def cmd_alloc(a):
         tier[k] += 1
         if tier[k] + 1 < len(ladder):
             heapq.heappush(heap, (-gain(k), k))
-    alloc = {str(L): {'gate_up': ['pv2'] * E, 'down': ['pv2'] * E} for L in range(n_layers)}
+    alloc = {str(L): {'gate_up': [ladder[0]] * E, 'down': [ladder[0]] * E} for L in range(n_layers)}
     gu_b = gu_w = dn_b = dn_w = early_b = early_w = late_b = late_w = 0.0
     for k, (L, e, proj, _, nw) in enumerate(items):
         c = ladder[tier[k]]
@@ -666,14 +690,16 @@ def cmd_alloc(a):
         else:
             late_b += b; late_w += nw
     counts = {c: sum(1 for k in range(len(items)) if ladder[tier[k]] == c) for c in ladder}
-    out = {'bpw_target': a.bpw, 'bpw_experts': used / total_w, 'counts': counts,
-           'proj_kld': proj_kld,
+    # allocator objective: predicted KLD share left, relative to all-pv2 (lower is better; compares recipes)
+    pred = sum(items[k][3] * RATIO[items[k][2]][ladder[tier[k]]] / RATIO[items[k][2]]['pv2'] for k in range(len(items)))
+    out = {'bpw_target': a.bpw, 'bpw_experts': used / total_w, 'counts': counts, 'ladder': ladder, 'pred_obj': pred,
+           'proj_kld': proj_kld, 'lam': a.lam, 'alpha': a.alpha,
            'summary': {'gu_bpw': gu_b / gu_w, 'dn_bpw': dn_b / dn_w,
                        'early_bpw': early_b / early_w, 'late_bpw': late_b / late_w},
            'layers': alloc}
     json.dump(out, open(f'{a.work}/{a.name}.json', 'w'))
     log(f'P3 {a.name}: experts {used / total_w:.3f} bpw (gu {gu_b / gu_w:.3f}, dn {dn_b / dn_w:.3f}, '
-        f'early {early_b / early_w:.3f}, late {late_b / late_w:.3f}), {counts}')
+        f'early {early_b / early_w:.3f}, late {late_b / late_w:.3f}), {counts}, pred_obj {pred:.5f}')
 
 
 # ======================================================================================
@@ -769,7 +795,7 @@ def cmd_gptq(a):
                 Wall = getattr(ex, proj + '_proj')
                 Kdim = Wall.shape[-1]
                 Qall = newp.setdefault(proj, Wall.detach().to('cpu', copy=True))  # fp32 copy does not fit the GPU
-                for codec in ('pv2', 'pv25', 'nf4b'):
+                for codec in (*C.PV_K, 'nf4b'):
                     sel = [e for e in range(e0, e1) if al[proj][e] == codec]
                     if not sel:
                         continue
@@ -857,7 +883,7 @@ class QT(nn.Module):
         if fp16_round:
             s = s.half().float()
         sk = s[..., self.grp]
-        if self.codec in ('pv2', 'pv25'):
+        if self.codec in C.PV_K:
             cb = self.cb.half().float() if fp16_round else self.cb
             v = cb[codes].flatten(-2)
         elif self.codec == 'nf4b':
@@ -1074,6 +1100,190 @@ def cmd_polish(a):
 
 # ======================================================================================
 
+# ======================================================================================
+# P5b flip: unfrozen-code Hessian-space pair-flip refinement of a P4 checkpoint (no format change)
+# ======================================================================================
+
+def cmd_flip(a):
+    """Layer by layer, the student stream runs the P4 model (refined layers so far) and the teacher stream the
+    BF16 model. For each pv-coded expert of --proj, collect H_qq = X_q^T X_q and H_tq = X_t^T X_q on the student's
+    routing (train rows only), damp both with P4's diagonal prior/damping, and run C.flip_refine. A layer keeps the
+    result only if its held-out output rel-MSE vs the teacher (strided val rows, as P5) drops."""
+    assert a.proj == 'down', 'gate_up: SiLU makes the linear objective approximate; not wired yet'
+    corp = torch.load(f'{a.work}/corpus.pt')
+    ref = torch.load(f'{a.work}/ref_top64.pt')
+    qdir = f'{a.work}/q_{a.qdir}'
+    outdir = f'{qdir}_{a.tag}'
+    os.makedirs(outdir, exist_ok=True)
+    lm = LM(a.src)
+    ids = {'calib': corp['calib'], 'eval': corp['eval']}
+    S = Streams(f'{a.work}/ck_{a.tag}_{a.qdir}', lm, ids, {'calib': 'calib', 'eval': 'eval', 'teacher': 'calib'})
+    n_calib, T_len = ids['calib'].shape
+    val_step = max(1, n_calib // max(1, a.val_rows))
+    val_rows = list(range(0, n_calib, val_step))[:a.val_rows]
+    row_train = torch.ones(n_calib, dtype=torch.bool)
+    row_train[val_rows] = False
+    E, Hd, I = lm.cfg.num_experts, lm.cfg.hidden_size, lm.cfg.moe_intermediate_size
+    kept = 0
+    for L in range(S.next, lm.n_layers):
+        t0 = time.time()
+        torch.cuda.reset_peak_memory_stats()
+        layer = lm.load_layer(L)
+        ex = layer.mlp.experts
+        orig_fwd = ex.forward
+        cache_t, cache_q = [], []  # per batch: MoE input (bf16, cpu) [+ student top-k]
+
+        def cap_t(h, ti, tw):
+            cache_t.append(h.detach().to('cpu', torch.bfloat16))
+            return orig_fwd(h, ti, tw)
+
+        def cap_q(h, ti, tw):
+            cache_q.append((h.detach().to('cpu', torch.bfloat16), ti.detach().to('cpu', torch.int16)))
+            return orig_fwd(h, ti, tw)
+
+        ex.forward = cap_t
+        with torch.no_grad():
+            tgt = advance(lm, layer, S, 'teacher', ids['calib'], a.bs)
+        # teacher expert weights stay on the cpu: X_t needs gate_up, the target needs down
+        Wt = {p: getattr(ex, p + '_proj').detach().cpu() for p in ('gate_up', 'down')}
+        pk = torch.load(f'{qdir}/layer{L:02d}.pt', map_location='cpu')
+        assert 'norms' not in pk, 'flip refines a P4 checkpoint (P5 output carries trained norms)'
+        tens = layer_tensors(layer)
+
+        def deq_experts(proj):
+            Qd = torch.empty(Wt[proj].shape, dtype=Wt[proj].dtype)
+            for k, p in pk.items():
+                if k.startswith(f'experts.{proj}.'):
+                    cb = pk.get(f'cb_{proj}_{p["meta"]["codec"]}')
+                    q = QT(p, lm.dev, None if cb is None else cb.to(lm.dev).float(), trainable=False)
+                    with torch.no_grad():
+                        for r, e in enumerate(p['experts']):  # one at a time: a whole entry's temporaries do not fit
+                            Qd[e] = q(r)[0].to('cpu', Qd.dtype)
+            return Qd
+
+        with torch.no_grad():
+            for name, p in pk.items():
+                if not name.startswith(('cb_', 'experts.')):
+                    m, pname, orig = tens[name]
+                    set_param(m, pname, QT(p, lm.dev, trainable=False)()[0].reshape(orig.shape).to(orig.dtype))
+            tens = None
+            for proj in ('gate_up', 'down'):
+                ex._parameters[proj + '_proj'] = None
+                torch.cuda.empty_cache()
+                set_param(ex, proj + '_proj', deq_experts(proj).to(lm.dev))
+        ex.forward = cap_q
+        with torch.no_grad():
+            advance(lm, layer, S, 'calib', ids['calib'], a.bs, keep=False)
+        ex.__dict__.pop('forward', None)
+
+        def eval_val():
+            num = den = 0.0
+            with torch.no_grad():
+                for b in range(0, len(val_rows), a.bs):
+                    sel = val_rows[b:b + a.bs]
+                    x = torch.cat([S.h['calib'][i] for i in sel]).to(lm.dev)
+                    y = torch.cat([tgt[i] for i in sel]).to(lm.dev).float()
+                    out = lm.run_layer(layer, x, ids['calib'][sel].to(lm.dev)).float()
+                    num += (out - y).pow(2).sum().item()
+                    den += y.pow(2).sum().item()
+            return num / max(den, 1e-30)
+
+        val_before = eval_val()
+        # ---- refine every pv entry of the projection, a.echunk experts at a time ----
+        newpk = dict(pk)
+        f0s = f1s = cst = 0.0
+        flips = 0
+        for key in [k for k in pk if k.startswith(f'experts.{a.proj}.')]:
+            p = pk[key]
+            codec = p['meta']['codec']
+            if codec not in C.PV_K:
+                continue
+            cb = pk[f'cb_{a.proj}_{codec}'].to(lm.dev).float()
+            grp = C.xcoal_groups(I, codec).to(lm.dev)
+            sg = C.signs(I, p['meta']['seed'], lm.dev) if p['meta']['rotate'] else None
+            codes_new, sc_new = p['codes'].clone(), p['scales'].clone()
+            for c0 in range(0, len(p['experts']), a.echunk):
+                sel = p['experts'][c0:c0 + a.echunk]
+                n = len(sel)
+                Hqq, Htq, Htt = (torch.zeros(n, I, I, device=lm.dev) for _ in range(3))
+                cnt = torch.zeros(n, device=lm.dev)
+                Wgu_t = Wt['gate_up'][sel].to(lm.dev).float()
+                with torch.no_grad():
+                    for bi, ((hq, tk), ht) in enumerate(zip(cache_q, cache_t)):
+                        rows = torch.arange(bi * a.bs, bi * a.bs + hq.shape[0] // T_len)
+                        tr = row_train[rows].repeat_interleave(T_len).to(lm.dev)
+                        tk = tk.to(lm.dev).long()
+                        hq, ht = hq.to(lm.dev).float(), ht.to(lm.dev).float()
+                        for i, e in enumerate(sel):
+                            tok = ((tk == e).any(-1) & tr).nonzero()[:, 0]
+                            if not len(tok):
+                                continue
+                            g, u = F.linear(hq[tok], ex.gate_up_proj[e].float()).chunk(2, dim=-1)
+                            aq = ex.act_fn(g) * u
+                            g, u = F.linear(ht[tok], Wgu_t[i]).chunk(2, dim=-1)
+                            at = ex.act_fn(g) * u
+                            Hqq[i] += aq.T @ aq
+                            Htq[i] += at.T @ aq
+                            Htt[i] += at.T @ at
+                            cnt[i] += len(tok)
+                    del Wgu_t
+                    # P4's damping, added identically to all three: no tokens -> plain ||Wh - W||^2
+                    w_prior = (a.prior - cnt).clamp_min(0)
+                    mean_diag = torch.diagonal(Hqq, dim1=-2, dim2=-1).sum() / (I * cnt.sum().clamp_min(1))
+                    damp = (0.08 + 2.0 * I / (cnt + I)).clamp(0.08, 1.0)
+                    lam = w_prior * mean_diag + damp * (torch.diagonal(Hqq, dim1=-2, dim2=-1).mean(-1) + w_prior * mean_diag)
+                    lamI = lam[:, None, None] * torch.eye(I, device=lm.dev)
+                    Hqq, Htq, Htt = Hqq + lamI, Htq + lamI, Htt + lamI
+                    W = Wt[a.proj][sel].to(lm.dev).float()
+                    if sg is not None:
+                        Hqq, Htq, Htt, W = C.rot_hessian(Hqq, sg), C.rot_hessian(Htq, sg), C.rot_hessian(Htt, sg), C.rot(W, sg)
+                    cn, sn, f0, f1, nf = C.flip_refine(W, Hqq, Htq, p['codes'][c0:c0 + n].to(lm.dev),
+                                                       p['scales'][c0:c0 + n].to(lm.dev), cb, grp, passes=a.passes, nn=a.nn)
+                    codes_new[c0:c0 + n], sc_new[c0:c0 + n] = cn.cpu(), sn.cpu()
+                    const = ((W @ Htt) * W).sum()   # ||W X_t||^2 + lam ||W||^2: makes f a relative error
+                    f0s += (f0.sum() + const).item()
+                    f1s += (f1.sum() + const).item()
+                    cst += const.item()
+                    flips += nf
+                del Hqq, Htq, Htt, W
+                torch.cuda.empty_cache()
+            newpk[key] = dict(p, codes=codes_new, scales=sc_new)
+        # ---- gate: keep the layer only if held-out output error vs the teacher drops ----
+        P4_dn = ex.down_proj
+        pk_p4, pk = pk, newpk
+        with torch.no_grad():
+            ex._parameters['down_proj'] = None
+            set_param(ex, 'down_proj', deq_experts('down').to(lm.dev))
+        val_after = eval_val()
+        keep = val_after < val_before
+        if keep:
+            kept += 1
+        else:
+            pk = pk_p4
+            with torch.no_grad():
+                set_param(ex, 'down_proj', P4_dn)
+        del P4_dn, cache_q, cache_t, Wt
+        with torch.no_grad():
+            advance(lm, layer, S, 'calib', ids['calib'], a.bs)
+            advance(lm, layer, S, 'eval', ids['eval'], a.bs * 2)
+        torch.save(pk, f'{outdir}/layer{L:02d}.pt')
+        lm.unload_layer(L)
+        del pk, pk_p4, newpk, tgt
+        torch.cuda.empty_cache()
+        S.save(L + 1)
+        log(f'P5b {a.tag} layer {L}: {a.proj} obj rel {f0s / max(cst, 1e-30):.5f} -> {f1s / max(cst, 1e-30):.5f}, '
+            f'{flips} flips; val {val_before:.5f} -> {val_after:.5f} ({"KEEP" if keep else "REVERT"}, {time.time() - t0:.0f}s, '
+            f'peak {torch.cuda.max_memory_allocated() / 2**30:.1f} GiB)')
+    import shutil
+    shutil.copy2(f'{qdir}/head.pt', f'{outdir}/head.pt')
+    with torch.no_grad():
+        Hq, _ = q8_head(lm)
+        r = final_eval(lm, S, ids['eval'], ref, head=Hq[0], meta_eval=corp.get('meta', {}).get('eval'))
+    r['kept_layers'] = kept
+    json.dump(r, open(f'{outdir}/kld.json', 'w'), indent=1)
+    log(f'P5b {a.tag} {a.qdir}: KLD {r["kld_mean"]:.4f} p99 {r["kld_p99"]:.3f} top1 {r["top1_agree"]:.3f} (kept {kept}/{lm.n_layers})')
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--src', default=os.path.expanduser('~/bcq/src'))
@@ -1096,6 +1306,10 @@ def main():
     s = sp.add_parser('alloc')
     s.add_argument('--bpw', type=float, default=2.37)
     s.add_argument('--name', default='alloc500k')
+    s.add_argument('--ladder', default='pv2,pv25,nf4b', help='codec ladder, cheapest first (v4: pv2,pv25,pv3,nf4b)')
+    s.add_argument('--lam', type=float, default=None,
+                   help='domain-max routing: p_eff = (lam*mean_d p + (1-lam)*max_d p)^alpha (needs per-domain P1 stats)')
+    s.add_argument('--alpha', type=float, default=1.0)
     s = sp.add_parser('gptq')
     s.add_argument('--alloc', default='alloc500k')
     s.add_argument('--recipe', default=None)
@@ -1115,6 +1329,16 @@ def main():
     s.add_argument('--tag', default='polish', help='output q_<qdir>_<tag>; distill = polish with more steps')
     s.add_argument('--epochs', type=int, default=2)
     s.add_argument('--lr', type=float, default=1e-3)
+    s = sp.add_parser('flip')
+    s.add_argument('--qdir', required=True, help='P4 output q_<qdir> to refine')
+    s.add_argument('--proj', default='down')
+    s.add_argument('--tag', default='flip')
+    s.add_argument('--bs', type=int, default=2)
+    s.add_argument('--val-rows', type=int, default=8)
+    s.add_argument('--echunk', type=int, default=32)
+    s.add_argument('--passes', type=int, default=3)
+    s.add_argument('--nn', type=int, default=4)
+    s.add_argument('--prior', type=float, default=256)
     a = p.parse_args()
     if a.cmd == 'corpus' and a.out is None:
         a.out = a.work
