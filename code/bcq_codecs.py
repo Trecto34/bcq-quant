@@ -17,6 +17,31 @@ import torch
 
 BITS = {'q8r': 8.125, 'q6r': 6.125, 'nf4b': 4.125, 'pv3': 3.125, 'pv25': 2.625, 'pv2': 2.125}
 PV_K = {'pv2': 16, 'pv25': 32, 'pv3': 64}   # pair-VQ codebook entries
+def scale_bpw(K, mode='fp16'):
+    """Scale-metadata cost in bits per weight. fp16 stores one 2-byte scale per 128 weights; the V5-2A u8 format
+    stores one fp16 super-scale per row plus one u8 per group (scale_g = q_g * s_row)."""
+    if mode == 'fp16':
+        return 16.0 / G
+    if mode == 'u8':
+        return (8.0 * (K // G) + 16.0) / K
+    raise ValueError(mode)
+
+
+def bits_of(codec, K, mode='fp16'):
+    """Total bits per weight of a codec under a scale format; BITS assumes the fp16 layout."""
+    return BITS[codec] - scale_bpw(K, 'fp16') + scale_bpw(K, mode)
+
+
+def u8_scales(s):
+    """Quantize group scales [E,R,ng] onto the u8 grid exactly as the u8 format decodes them: one fp16 super-scale
+    per row, one u8 per group, scale_g = clamp(round(s_g / s_row), 1, 255) * s_row. Returns fp32 [E,R,ng]."""
+    s = s.float()
+    smax = s.amax(-1, keepdim=True)
+    srow = (smax / 255.0).clamp_min(1e-9).half()
+    q = torch.clamp(torch.round(s / srow.float()), 1.0, 255.0)
+    return q * srow.float()
+
+
 NF4 = torch.tensor([-1.0, -0.6962, -0.5251, -0.3949, -0.2844, -0.1848, -0.0911, 0.0,
                     0.0796, 0.1609, 0.2461, 0.3379, 0.4407, 0.5626, 0.7230, 1.0]).half().float()
 G = 128
@@ -387,6 +412,34 @@ def _test_flip():
     mse = lambda c, sv: ((cb[c.long()].flatten(-2) * sv.float()[..., grp] - W) ** 2).sum().item()
     assert mse(codes1, s1) <= mse(codes, sc) * (1 + 1e-4)
     print('flip test ok')
+
+
+def _test_u8_scales():
+    """u8_scales: what the format costs in weight space, not in scale space. With realistic per-group scales
+    (a row's groups within ~an order of magnitude, as in a real weight matrix) the reconstructed weights move well
+    under 1%; a pathologically small group is inflated up to one grid step of the row max, which is bounded."""
+    torch.manual_seed(0)
+    for K in (2048, 512):
+        R, ng = 64, K // G
+        W = torch.randn(R, K)                                  # one tensor row-of-groups like a real projection
+        s = W.reshape(R, ng, G).abs().amax(-1, keepdim=True) / 7.0   # q8r-style group scale
+        q = torch.clamp(torch.round(W.reshape(R, ng, G) / s), -128, 127)   # same integer codes for both formats
+        Wh_fp16 = (q * s).reshape(R, K)
+        s8 = u8_scales(s.squeeze(-1)[:, :, None].expand(R, ng, 1) * 0 + s)[..., 0]
+        Wh_u8 = (q * s8[:, :, None]).reshape(R, K)
+        rel = ((Wh_u8 - Wh_fp16).norm() / Wh_fp16.norm()).item()
+        print(f'K {K}: weight rel err {rel:.2e}, scale bits {scale_bpw(K, "fp16"):.4f} -> '
+              f'{scale_bpw(K, "u8"):.4f} per weight')
+        assert rel < 0.01, f'u8 scales must not move the weights by {rel:.3f}'
+        assert scale_bpw(K, 'u8') < scale_bpw(K, 'fp16')
+    # bounded worst case: a group 1000x below its row max gets the smallest grid step, never zero, never more
+    s = torch.tensor([[[1.0, 1e-3]]])              # one row, two groups -> one shared super-scale
+    s8 = u8_scales(s)
+    step = s8[..., 0:1].float() * 0 + (1.0 / 255.0)
+    assert torch.allclose(s8[..., :1], torch.tensor([[1.0]]), atol=1e-3)
+    assert torch.allclose(s8[..., 1:], step, atol=1e-6), (s8, step)
+    print(f'row-max group {s8[..., 0].item():.4f}, tiny group floored to {s8[..., 1].item():.5f} (= one step)')
+    print('u8 scale selftest ok')
 
 
 def _selftest():

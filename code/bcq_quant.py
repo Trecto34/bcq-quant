@@ -526,7 +526,41 @@ def codebooks_for(W, codec, rotate, dev):
     return C.fit_codebook(W, k, dev, grp=C.xcoal_groups(W.shape[-1], codec))
 
 
-def quant_tensor(W3, codec, rotate, L, H=None, cb=None, damp=0.08):
+GPTAQ = {'shift': 0.0, 'w': 0.0}   # ||alpha * (W dH) H^-1||_F and ||W||_F, reset per layer
+
+
+def gptaq_shift(W, H, Htq, damp, alpha, max_ratio=0.25, damp_floor=0.1):
+    """GPTAQ target: the student only ever sees X_q, the teacher saw X_t, so the layer should minimize
+    ||W_adj X_q - W X_t||_F^2 instead of ||W_hat X_q - W X_q||_F^2. In the H_qq inner product that is
+
+        W_adj = W + alpha * (W dH) H_qq^-1,   dH = (X_t - X_q)^T X_q
+
+    applied before the ordinary GPTQ loop, with H_qq damped exactly as C.gptq damps it (so a cold expert's
+    prior shrinks the shift to 0 rather than shrinking W toward 0; dH is 0 for an expert with no drift).
+    Batched over experts: W [E,R,K], H/Htq [E,K,K]; returns W_adj [E,R,K] float32.
+
+    Two guards, both needed in the 2.2-2.6 bpw layers: the solve uses at least 10% damping (a nearly cold expert's
+    H_qq is numerically singular - L35's pv3 gate_up group produced inf here and NaN'd the whole stream past it),
+    and each expert's correction is clipped to max_ratio * ||W_e||_F, so the shift can never dominate the weight."""
+    E, R, K = W.shape
+    diag = torch.diagonal(H, dim1=-2, dim2=-1)
+    dmean = diag.mean(-1)
+    lam = (torch.as_tensor(damp, device=W.device, dtype=W.dtype) * dmean).clamp_min(damp_floor * dmean)
+    Hd = H + torch.diag_embed(lam[:, None].expand(E, K))
+    M = torch.bmm(W, Htq)                                       # W dH            [E,R,K]
+    S = torch.linalg.solve(Hd, M.transpose(1, 2)).transpose(1, 2)   # (W dH) H^-1, H symmetric
+    S = torch.nan_to_num(S, nan=0.0, posinf=0.0, neginf=0.0)
+    sn = S.flatten(1).norm(dim=1)
+    wn = W.flatten(1).norm(dim=1).clamp_min(1e-12)
+    sc = torch.clamp(max_ratio * wn / sn.clamp_min(1e-12), max=1.0)
+    S = S * sc[:, None, None]
+    GPTAQ['shift'] += (alpha * S).norm().item()
+    GPTAQ['w'] += W.norm().item()
+    return W + alpha * S
+
+
+def quant_tensor(W3, codec, rotate, L, H=None, cb=None, damp=0.08,
+                  Htq=None, alpha=0.0):
     """W3 [E,R,K] (bf16, on GPU) -> (dequantized bf16 [E,R,K] in the original basis, packed dict)."""
     E, R, K = W3.shape
     dev = W3.device
@@ -547,6 +581,12 @@ def quant_tensor(W3, codec, rotate, L, H=None, cb=None, damp=0.08):
             if rotate:
                 Hb = C.rot_hessian(Hb, s)
             db = damp_t if damp_t.ndim == 0 else damp_t[e0:e0 + bs]
+            if Htq is not None and alpha:  # GPTAQ: pre-shift the target into the teacher's output space
+                Hq = Htq[e0:e0 + bs]
+                if rotate:
+                    Hq = C.rot_hessian(Hq, s)
+                W = gptaq_shift(W, Hb, Hq, db, alpha)
+                assert torch.isfinite(W).all(), f'GPTAQ produced a non-finite weight at layer {L}'
             Q, codes, sc = C.gptq(W, Hb, codec, grp, cb, damp=db)
         out[e0:e0 + bs] = (C.unrot(Q, s) if rotate else Q).to(W3.dtype)
         packed['codes'].append(codes.cpu())
@@ -650,10 +690,15 @@ def cmd_alloc(a):
                 share = (proj_kld[proj] / n_layers) * (float(raw[e]) / denom)
                 items.append((L, e, proj, share, nw))
     ladder = a.ladder.split(',')
+    ks = {'gate_up': 2048, 'down': 512}   # per-row input width: expert scales live inside those rows
+
+    def bits(codec, proj):
+        return C.bits_of(codec, ks[proj], a.scales)
+
     total_w = sum(it[4] for it in items)
     budget = a.bpw * total_w
     tier = [0] * len(items)
-    used = sum(C.BITS[ladder[0]] * it[4] for it in items)
+    used = sum(bits(ladder[0], it[2]) * it[4] for it in items)
     assert used <= budget, f'--bpw {a.bpw} is below the ladder floor {ladder[0]}'
     import heapq
 
@@ -661,14 +706,14 @@ def cmd_alloc(a):
         L, e, proj, share, n = items[k]
         c0, c1 = ladder[tier[k]], ladder[tier[k] + 1]
         d_rel = (RATIO[proj][c0] - RATIO[proj][c1]) / RATIO[proj]['pv2']
-        return share * d_rel / ((C.BITS[c1] - C.BITS[c0]) * n)
+        return share * d_rel / ((bits(c1, proj) - bits(c0, proj)) * n)
 
     heap = [(-gain(k), k) for k in range(len(items))]
     heapq.heapify(heap)
     while heap:
         g, k = heapq.heappop(heap)
         c0, c1 = ladder[tier[k]], ladder[tier[k] + 1]
-        cost = (C.BITS[c1] - C.BITS[c0]) * items[k][4]
+        cost = (bits(c1, items[k][2]) - bits(c0, items[k][2])) * items[k][4]
         if used + cost > budget:
             continue
         used += cost
@@ -680,7 +725,7 @@ def cmd_alloc(a):
     for k, (L, e, proj, _, nw) in enumerate(items):
         c = ladder[tier[k]]
         alloc[str(L)][proj][e] = c
-        b = C.BITS[c] * nw
+        b = bits(c, proj) * nw
         if proj == 'gate_up':
             gu_b += b; gu_w += nw
         else:
@@ -693,6 +738,7 @@ def cmd_alloc(a):
     # allocator objective: predicted KLD share left, relative to all-pv2 (lower is better; compares recipes)
     pred = sum(items[k][3] * RATIO[items[k][2]][ladder[tier[k]]] / RATIO[items[k][2]]['pv2'] for k in range(len(items)))
     out = {'bpw_target': a.bpw, 'bpw_experts': used / total_w, 'counts': counts, 'ladder': ladder, 'pred_obj': pred,
+           'scales': a.scales,
            'proj_kld': proj_kld, 'lam': a.lam, 'alpha': a.alpha,
            'summary': {'gu_bpw': gu_b / gu_w, 'dn_bpw': dn_b / dn_w,
                        'early_bpw': early_b / early_w, 'late_bpw': late_b / late_w},
@@ -714,20 +760,36 @@ def cmd_gptq(a):
     lm = LM(a.src)
     ids = {'calib': corp['calib'], 'eval': corp['eval']}
     tag = a.alloc + ('-teacher' if a.teacher_inputs else '') + (f'-{a.tag}' if a.tag else '')
-    S = Streams(f'{a.work}/ck_gptq_{tag}', lm, ids, {'calib': 'calib', 'eval': 'eval'})
+    smap = {'calib': 'calib', 'eval': 'eval'}
+    if a.gptaq_alpha or a.layer_mse:
+        smap['teacher'] = 'calib'
+    S = Streams(f'{a.work}/ck_gptq_{tag}', lm, ids, smap)
     if a.teacher_inputs:
         raise SystemExit('--teacher-inputs: not implemented yet (sequential is the default)')
     outdir = f'{a.work}/q_{tag}'
     os.makedirs(outdir, exist_ok=True)
     E, Hd, I = lm.cfg.num_experts, lm.cfg.hidden_size, lm.cfg.moe_intermediate_size
     eye_dn = torch.eye(I, device=lm.dev)
-    for L in range(S.next, lm.n_layers):
+    lo, hi = (int(x) for x in a.layers.split(':')) if a.layers else (0, lm.n_layers)
+    for L in range(max(S.next, lo), min(hi, lm.n_layers)):
         t0 = time.time()
         layer = lm.load_layer(L)
         tens = layer_tensors(layer)
         al = alloc[str(L)]
         packed = {}
         newp = {}
+        # ---- GPTAQ: the BF16 layer first, on the teacher stream, keeping X_t per batch (the drift reference) ----
+        tch, to = [], None
+        if a.gptaq_alpha or a.layer_mse:
+            gate = layer.mlp.gate
+
+            def cap_t(mod, inp):
+                tch.append(inp[0].detach().reshape(-1, inp[0].shape[-1]).to('cpu', torch.float32))
+            hkt = gate.register_forward_pre_hook(cap_t) if a.gptaq_alpha else None
+            with torch.no_grad():
+                to = advance(lm, layer, S, 'teacher', ids['calib'], a.bs)
+            if hkt is not None:
+                hkt.remove()
         # ---- single forward pass to collect trunk Hessians and expert inputs (8x fewer GDN/attn/PLE passes) ----
         trunk = {n: recipe_of(n, recipe) for n in tens if recipe_of(n, recipe)[0] in ('nf4b', 'q6r') and tens[n][2].dim() == 2}
         Hs = {}
@@ -758,10 +820,13 @@ def cmd_gptq(a):
             e1 = min(E, e0 + ch)
             Hgu = torch.zeros(e1 - e0, Hd, Hd, device=lm.dev)
             Hdn = torch.zeros(e1 - e0, I, I, device=lm.dev)
+            dHgu = torch.zeros_like(Hgu) if a.gptaq_alpha else None
+            dHdn = torch.zeros_like(Hdn) if a.gptaq_alpha else None
             cnt = torch.zeros(E)
             with torch.no_grad():
-                for h_cpu, topk_cpu in mlp_cache:
+                for bi, (h_cpu, topk_cpu) in enumerate(mlp_cache):
                     h_gpu = h_cpu.to(lm.dev)
+                    h_t = tch[bi].to(lm.dev) if a.gptaq_alpha else None
                     flat = topk_cpu.to(lm.dev, dtype=torch.long).reshape(-1)
                     order = torch.argsort(flat, stable=True)
                     counts = torch.bincount(flat, minlength=E).tolist()
@@ -778,6 +843,12 @@ def cmd_gptq(a):
                             af = (ex.act_fn(g) * u).float()
                             Hgu[e - e0] += xf.T @ xf
                             Hdn[e - e0] += af.T @ af
+                            if a.gptaq_alpha:  # same expert, same tokens: only the drift differs
+                                xt = h_t[tok].float()
+                                g, u = F.linear(xt, ex.gate_up_proj[e]).chunk(2, dim=-1)
+                                at = (ex.act_fn(g) * u).float()
+                                dHgu[e - e0] += (xt - xf).T @ xf
+                                dHdn[e - e0] += (at - af).T @ af
                         start += n_tok
                     del h_gpu
             # Cold-expert prior:
@@ -808,13 +879,19 @@ def cmd_gptq(a):
                     # Adaptive per-expert damping prevents rank-deficient cold/med experts from overfitting H (2.2x blowup at damp=0.01)
                     n_sel = cnt[sel].to(lm.dev)
                     damp_sel = (0.08 + 2.0 * Kdim / (n_sel + Kdim)).clamp(0.08, 1.0)
+                    Htq = None
+                    if a.gptaq_alpha:
+                        Htq = (dHgu if proj == 'gate_up' else dHdn)[si - e0]
                     with torch.no_grad():
-                        Q, pk = quant_tensor(W3, codec, rotate, L, H=Hx[si - e0], cb=cb, damp=damp_sel)
+                        Q, pk = quant_tensor(W3, codec, rotate, L, H=Hx[si - e0], cb=cb, damp=damp_sel,
+                                             Htq=Htq, alpha=a.gptaq_alpha)
                     Qall[sel] = Q.cpu()
+                    if a.scales == 'u8':      # V5-2A: fp16 group scales -> fp16 row super-scale + u8 group scale
+                        pk['scales'] = C.u8_scales(pk['scales'])
                     packed[f'experts.{proj}.{codec}.{e0}'] = dict(pk, experts=sel)
-            del Hgu, Hdn, Wall
+            del Hgu, Hdn, Wall, dHgu, dHdn
             torch.cuda.empty_cache()
-        del mlp_cache
+        del mlp_cache, tch
         # ---- trunk ----
         with torch.no_grad():
             for name, (m, pname, p) in tens.items():
@@ -825,6 +902,8 @@ def cmd_gptq(a):
                 H = Hs.get(name)
                 Q, pk = quant_tensor(p[None], codec, rotate, L, H=None if H is None else H[None],
                                      cb=None)
+                if a.scales == 'u8':
+                    pk['scales'] = C.u8_scales(pk['scales'])
                 packed[name] = pk
                 newp[name] = (m, pname, Q[0])
         # ---- swap in the quantized weights, advance the student streams ----
@@ -837,12 +916,20 @@ def cmd_gptq(a):
         for name, (m, pname, Q) in newp.items():
             set_param(m, pname, Q)
         with torch.no_grad():
-            advance(lm, layer, S, 'calib', ids['calib'], a.bs)
+            so = advance(lm, layer, S, 'calib', ids['calib'], a.bs)
             advance(lm, layer, S, 'eval', ids['eval'], a.bs * 2)
+        extra = ''
+        if to is not None:  # how far the quantized layer's output drifted from the teacher's own output
+            num = sum((a1 - b1).pow(2).sum().item() for a1, b1 in zip(so, to))
+            den = sum(b1.pow(2).sum().item() for b1 in to)
+            extra = (f' layer_mse {num / max(den, 1e-30):.6f} (alpha {a.gptaq_alpha:g})'
+                     f' shift/W {GPTAQ["shift"] / max(GPTAQ["w"], 1e-30):.5f}')
+            del so, to
+        GPTAQ['shift'] = GPTAQ['w'] = 0.0
         torch.save(packed, f'{outdir}/layer{L:02d}.pt')
         lm.unload_layer(L)
         S.save(L + 1)
-        log(f'P4 {tag} layer {L}: {time.time() - t0:.0f}s')
+        log(f'P4 {tag} layer {L}: {time.time() - t0:.0f}s{extra}')
     # head: q8r RTN
     with torch.no_grad():
         Hq, pk = q8_head(lm)
@@ -1380,6 +1467,42 @@ def fit_router(W0, Xtr, ttr, Xva, tva, dev, lam=1e-2, lr=1e-3, steps=400, batch=
     return best[2].cpu(), best[1], best[3]
 
 
+def _test_gptaq():
+    """gptaq_shift is the least-squares minimizer of ||M X_q - W X_t||: with a drift that is a linear map of X_q it
+    cancels the error completely (that is what a quantized layer's upstream drift looks like, since X_t and X_q
+    are the same stream with a small coherent perturbation), with an incoherent drift it still beats plain W but
+    cannot be zero (the orthogonal part is irreducible). alpha=0 is a no-op, dH=0 experts do not move, and damping
+    shrinks the shift monotonically."""
+    torch.manual_seed(0)
+    E, R, K, N = 3, 4, 16, 96
+    W = torch.randn(E, R, K)
+    Xq = torch.randn(N, K)
+    Hqq = (Xq.T @ Xq)[None].repeat(E, 1, 1)
+    err = lambda M, e, Xt: ((M[e] @ Xq.T - W[e] @ Xt.T).norm() / (W[e] @ Xt.T).norm()).item()
+
+    Xt = Xq @ (torch.eye(K) + 0.2 * torch.randn(K, K) / K ** 0.5)      # coherent drift: lives in span(X_q)
+    dH = (Xt - Xq).T @ Xq
+    Wadj = gptaq_shift(W, Hqq, torch.stack([dH] * E), 0.0, 1.0, damp_floor=0.0)
+    print(f'coherent drift: plain {err(W, 0, Xt):.2e} -> gptaq(alpha=1) {err(Wadj, 0, Xt):.2e}')
+    assert err(W, 0, Xt) > 1e-2 and err(Wadj, 0, Xt) < 1e-4
+
+    Xt = Xq + 0.3 * torch.randn(N, K)                                  # incoherent drift: partially irreducible
+    dH = (Xt - Xq).T @ Xq
+    Wadj = gptaq_shift(W, Hqq, torch.stack([dH, dH, torch.zeros_like(dH)]), 0.0, 1.0)
+    print(f'noisy drift:    plain {err(W, 0, Xt):.4f} -> gptaq(alpha=1) {err(Wadj, 0, Xt):.4f}')
+    assert err(Wadj, 0, Xt) < err(W, 0, Xt)
+    assert torch.allclose(gptaq_shift(W, Hqq, torch.stack([dH] * E), 0.0, 0.0), W), 'alpha=0 must be a no-op'
+    assert torch.allclose(Wadj[2], W[2], atol=1e-6), 'an expert with no drift must not move'
+    norms = [(gptaq_shift(W, Hqq, torch.stack([dH] * E), d, 1.0) - W).norm().item() for d in (0.1, 0.5, 1.0)]
+    print('shift norm vs damping:', [f'{n:.4g}' for n in norms])
+    assert norms[0] > norms[1] > norms[2]
+    Hbad = torch.outer(Xq[0], Xq[0])[None]                            # rank-1 H: a cold expert
+    Sbad = gptaq_shift(W[:1], Hbad, torch.randn(K, K)[None], 0.08, 1.0) - W[:1]
+    print(f'rank-1 H: shift {Sbad.norm().item():.4g} vs bound {0.25 * W[:1].norm().item():.4g}')
+    assert torch.isfinite(Sbad).all() and Sbad.norm() <= 0.25 * W[:1].norm() + 1e-5
+    print('gptaq selftest ok')
+
+
 def _test_route_fit():
     """fit_router: under a linear input drift a rank-16 dW raises held-out weighted overlap and lowers top-8 KL
     (the metric the gate uses), the hard cap holds ||dW||/||W0|| at dw_max, and with a huge lam dW stays ~0."""
@@ -1543,6 +1666,8 @@ def main():
     s.add_argument('--bpw', type=float, default=2.37)
     s.add_argument('--name', default='alloc500k')
     s.add_argument('--ladder', default='pv2,pv25,nf4b', help='codec ladder, cheapest first (v4: pv2,pv25,pv3,nf4b)')
+    s.add_argument('--scales', choices=('fp16', 'u8'), default='fp16',
+                   help='group-scale format: fp16 (2B/group) or u8 (1B/group + fp16 row super-scale, V5-2A)')
     s.add_argument('--lam', type=float, default=None,
                    help='domain-max routing: p_eff = (lam*mean_d p + (1-lam)*max_d p)^alpha (needs per-domain P1 stats)')
     s.add_argument('--alpha', type=float, default=1.0)
@@ -1554,6 +1679,13 @@ def main():
     s.add_argument('--hchunk', type=int, default=32)
     s.add_argument('--prior', type=float, default=256)
     s.add_argument('--teacher-inputs', action='store_true')
+    s.add_argument('--gptaq-alpha', type=float, default=0.0,
+                   help='GPTAQ asymmetric shift W_adj = W + alpha (W dH) H^-1 (0 = plain GPTQ)')
+    s.add_argument('--layer-mse', action='store_true',
+                   help='log each layer output rel-MSE vs the BF16 teacher (works at alpha 0 too)')
+    s.add_argument('--scales', choices=('fp16', 'u8'), default='fp16',
+                   help='group-scale format to pack: fp16 (2B/group) or u8 (1B/group + fp16 row super-scale, V5-2A)')
+    s.add_argument('--layers', default=None, help='A:B layer range (smoke test); default all layers')
     s = sp.add_parser('polish')
     s.add_argument('--alloc', default='alloc500k')
     s.add_argument('--qdir', default=None, help='input q_<qdir> suffix if different from --alloc')
@@ -1601,5 +1733,7 @@ def main():
 if __name__ == '__main__':
     if sys.argv[1:] == ['--selftest']:
         _test_route_fit()
+    elif sys.argv[1:] == ['--selftest-gptaq']:
+        _test_gptaq()
     else:
         main()
