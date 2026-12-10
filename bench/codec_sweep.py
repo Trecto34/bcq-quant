@@ -54,7 +54,7 @@ def main():
         # pass 1: routing counts on calib (pick experts across the frequency range)
         cnt = torch.zeros(E)
 
-        def count_cb(e, x, act, w):
+        def count_cb(e, x, act, w, tok=None):
             cnt[e] += len(w)
         un = patch_experts(layer, count_cb)
         with torch.no_grad():
@@ -67,7 +67,7 @@ def main():
         Hgu = torch.zeros(len(sel), Hd, Hd, device=lm.dev)
         Hdn = torch.zeros(len(sel), I, I, device=lm.dev)
 
-        def h_cb(e, x, act, w):
+        def h_cb(e, x, act, w, tok=None):
             if e in pos:
                 i = pos[e]
                 Hgu[i] += x.float().T @ x.float()
@@ -79,7 +79,7 @@ def main():
         # pass 3: held-out inputs of the sampled experts on eval
         Xe = {e: ([], []) for e in sel}
 
-        def x_cb(e, x, act, w):
+        def x_cb(e, x, act, w, tok=None):
             if e in pos:
                 Xe[e][0].append(x.float().cpu())
                 Xe[e][1].append(act.float().cpu())

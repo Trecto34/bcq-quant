@@ -82,19 +82,41 @@ def align_u32(arr_u32, align_words=16):
     return arr_u32
 
 
-def pack_matrix_xcoal(codes_u8, scales_f16, codec):
-    """Pack one 2D matrix: codes_u8 [N, K or K/2], scales_f16 [N, ng].
-    Returns (blob_u32 (64B aligned), hi_off_words, sc_off_words, lpr)."""
+def u8_scale_bytes(scales, ng):
+    """V5-2A expert-scale block: per row, ng u8 group scales + one f16 super-scale, padded to 4 bytes.
+
+    scale_g = q_g * s_row, so a row of all-zero (or sub-fp16) scales stores s_row == 0 and decodes to 0 -- the
+    same guard the torch encoder needs, kept here so a dead expert row can never produce NaN."""
+    sc = np.asarray(scales, dtype=np.float32)
+    N = sc.shape[0]
+    assert ng % 4 == 0, ng                      # keeps the u8 array 4-byte aligned (G=128 -> ng = K/128)
+    smax = sc.max(axis=1, keepdims=True) if ng else np.zeros((N, 1), np.float32)
+    srow = (smax / 255.0).astype(np.float16)    # f16[rows]; underflow -> 0 -> row decodes to 0 (guard)
+    den = np.where(srow > 0, srow.astype(np.float32), 1.0)
+    q = np.clip(np.round(sc / den), 1, 255).astype(np.uint8)
+    q_bytes = np.ascontiguousarray(q).reshape(-1)                       # [rows * ng]  u8 group scales
+    s_bytes = np.ascontiguousarray(srow).reshape(-1).view(np.uint8)     # [rows * 2]   f16 row super-scales
+    return np.concatenate([q_bytes, s_bytes]), N
+
+
+def pack_matrix_xcoal(codes_u8, scales_f16, codec, expert_scales='fp16'):
+    """Pack one 2D matrix: codes_u8 [N, K or K/2], scales [N, ng].
+    Returns (blob_u32 (64B aligned), hi_off_words, sc_off_words, lpr, u8_scales)."""
     N = codes_u8.shape[0]
     ng = scales_f16.shape[1]
     K = codes_u8.shape[1] * (2 if codec in PV else 1)
     assert scales_f16.shape == (N, max(1, (K + 127) // 128)), (codes_u8.shape, scales_f16.shape)
+    u8_scales = expert_scales == 'u8'
 
-    # Scales: packed float16 -> uint16 -> uint32 words (padded to u32 boundary)
-    sc_u16 = np.ascontiguousarray(scales_f16, dtype=np.float16).view(np.uint16).reshape(-1)
-    if len(sc_u16) & 1:
-        sc_u16 = np.concatenate([sc_u16, np.zeros(1, dtype=np.uint16)])
-    sc_u32 = sc_u16.view(np.uint32)
+    if u8_scales:
+        raw, _stride = u8_scale_bytes(scales_f16, ng)
+        sc_u32 = np.ascontiguousarray(raw).view(np.uint32)
+    else:
+        # Scales: packed float16 -> uint16 -> uint32 words (padded to u32 boundary)
+        sc_u16 = np.ascontiguousarray(scales_f16, dtype=np.float16).view(np.uint16).reshape(-1)
+        if len(sc_u16) & 1:
+            sc_u16 = np.concatenate([sc_u16, np.zeros(1, dtype=np.uint16)])
+        sc_u32 = sc_u16.view(np.uint32)
 
     if codec == 'q8r':
         # Signed int8 [-127, 127] stored row-major as uint32 words
@@ -106,7 +128,7 @@ def pack_matrix_xcoal(codes_u8, scales_f16, codec):
         hi_off = len(code_u32)
         sc_off = hi_off
         blob = align_u32(np.concatenate([code_u32, sc_u32]), 16)
-        return blob, int(hi_off), int(sc_off), 1
+        return blob, int(hi_off), int(sc_off), 1, u8_scales
 
     k0, k1, lpr = xcoal_k_map(K, codec)
     nl = k0.shape[0]
@@ -133,7 +155,7 @@ def pack_matrix_xcoal(codes_u8, scales_f16, codec):
         else:
             sc_off = hi_off
             blob = align_u32(np.concatenate([code_u32, sc_u32]), 16)
-        return blob, int(hi_off), int(sc_off), int(lpr)
+        return blob, int(hi_off), int(sc_off), int(lpr), u8_scales
 
     if codec in ('nf4b', 'q6r'):
         c0 = codes_u8[:, k0].astype(np.uint32)                # [N, nl, 4, 4]
@@ -159,7 +181,7 @@ def pack_matrix_xcoal(codes_u8, scales_f16, codec):
         else:
             sc_off = hi_off
             blob = align_u32(np.concatenate([code_u32, sc_u32]), 16)
-        return blob, int(hi_off), int(sc_off), int(lpr)
+        return blob, int(hi_off), int(sc_off), int(lpr), u8_scales
 
     raise ValueError(f'unknown codec: {codec}')
 
@@ -239,6 +261,12 @@ def main():
     ap.add_argument('--out', required=True, help='Output BCQ container directory')
     ap.add_argument('--pack-ple', choices=('skip', 'q4', 'q8'), default='skip',
                     help='Optionally pack the 38 GiB BF16 PLE n-gram table to ple_ngram.bin')
+    ap.add_argument('--ple-manifest', default=None,
+                    help='Existing bcq.json whose ple_ngram entry is copied when --pack-ple skip (a null entry '
+                         'silently disables the n-gram table)')
+    ap.add_argument('--expert-scales', choices=('fp16', 'u8'), default='fp16',
+                    help='MoE expert group scales: fp16 (existing packs) or u8 (1B/group + f16 row super-scale, '
+                         'V5-2A; experts only, trunk stays fp16)')
     ap.add_argument('--layers', type=int, default=None, help='Pack only first N layers (for quick smoke tests)')
     a = ap.parse_args()
 
@@ -280,7 +308,7 @@ def main():
         if row_perm is not None:
             codes = codes[row_perm]
             scales = scales[row_perm]
-        blob_u32, hi_off, sc_off, lpr = pack_matrix_xcoal(codes, scales, codec)
+        blob_u32, hi_off, sc_off, lpr, _u8 = pack_matrix_xcoal(codes, scales, codec)
         blob_u8 = blob_u32.view(np.uint8)
         st_key = full_name.replace('.', '__')
         trunk_tensors[st_key] = blob_u8
@@ -386,7 +414,7 @@ def main():
             exp_rot[proj] = bool(m['rotate'])
             exp_seed[proj] = m['seed']
             codes = v['codes'].numpy()
-            scales = v['scales'].numpy().astype(np.float16)
+            scales = v['scales'].numpy()      # pack_matrix casts for fp16; u8 re-derives the grid
             lv = v.get('levels')
             if lv is not None:
                 exp_levels[f'{proj}.{codec}'] = lv.float().numpy().astype(np.float16).astype(float).tolist()
@@ -404,8 +432,8 @@ def main():
             orig_e = int(perm[new_e])
             # gate_up
             c_gu, codes_gu, sc_gu = by_exp['gate_up'][orig_e]
-            b_gu, hi_gu, sc_off_gu, lpr_g = pack_matrix_xcoal(codes_gu, sc_gu, c_gu)
-            etable[new_e, 0] = CODEC_ID[c_gu]
+            b_gu, hi_gu, sc_off_gu, lpr_g, u8_gu = pack_matrix_xcoal(codes_gu, sc_gu, c_gu, a.expert_scales)
+            etable[new_e, 0] = CODEC_ID[c_gu] | (0x100 if u8_gu else 0)
             etable[new_e, 1] = cur_words
             etable[new_e, 2] = hi_gu
             etable[new_e, 3] = sc_off_gu
@@ -415,8 +443,8 @@ def main():
             gu_lpr = lpr_g
             # down
             c_dn, codes_dn, sc_dn = by_exp['down'][orig_e]
-            b_dn, hi_dn, sc_off_dn, lpr_d = pack_matrix_xcoal(codes_dn, sc_dn, c_dn)
-            etable[new_e, 4] = CODEC_ID[c_dn]
+            b_dn, hi_dn, sc_off_dn, lpr_d, u8_dn = pack_matrix_xcoal(codes_dn, sc_dn, c_dn, a.expert_scales)
+            etable[new_e, 4] = CODEC_ID[c_dn] | (0x100 if u8_dn else 0)
             etable[new_e, 5] = cur_words
             etable[new_e, 6] = hi_dn
             etable[new_e, 7] = sc_off_dn
@@ -458,7 +486,7 @@ def main():
     # ---- Save head.safetensors (lm_head q8r + embed_tokens BF16 host mmap) ----
     head_pk = torch.load(f'{a.qdir}/head.pt', map_location='cpu')['lm_head']
     hm = head_pk['meta']
-    h_blob, h_hi, h_sc, h_lpr = pack_matrix_xcoal(
+    h_blob, h_hi, h_sc, h_lpr, _u8h = pack_matrix_xcoal(
         head_pk['codes'][0].numpy(), head_pk['scales'][0].numpy().astype(np.float16), hm['codec'])
     h_blob_u8 = h_blob.view(np.uint8)
     emb_u16 = reader.get_bf16_u16(f'{PFX}embed_tokens.weight')
@@ -479,6 +507,16 @@ def main():
     if a.pack_ple != 'skip':
         ple_info = pack_ple_ngram(reader, f'{a.out}/ple_ngram.bin', a.pack_ple)
         log(f'P6 ple_ngram.bin ({a.pack_ple}): {ple_info["size_bytes"] / 2**30:.2f} GiB')
+    elif a.ple_manifest:
+        with open(a.ple_manifest) as _f:
+            ple_info = json.load(_f).get('ple_ngram')
+        if not ple_info:
+            raise SystemExit(f'--ple-manifest: {a.ple_manifest} carries no ple_ngram entry')
+        target = os.path.join(a.out, ple_info.get('file', 'ple_ngram.bin'))
+        if os.path.exists(target):
+            log(f'P6 ple_ngram: manifest entry copied ({ple_info["size_bytes"] / 2**30:.2f} GiB)')
+        else:
+            log(f'P6 WARNING: ple_ngram entry copied but {target} is missing - symlink it before install')
 
     # ---- Copy tokenizer & config files ----
     for fn in ('config.json', 'tokenizer.json', 'tokenizer_config.json', 'chat_template.jinja', 'generation_config.json'):
@@ -506,6 +544,7 @@ def main():
             'embed_tokens_host': int(emb_u16.nbytes),
         },
         'ple_ngram': ple_info,
+        'expert_scales': a.expert_scales,
         'tensors': tensor_meta,
         'layers': layers_meta,
     }
