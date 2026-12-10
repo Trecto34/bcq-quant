@@ -34,11 +34,16 @@ def bits_of(codec, K, mode='fp16'):
 
 def u8_scales(s):
     """Quantize group scales [E,R,ng] onto the u8 grid exactly as the u8 format decodes them: one fp16 super-scale
-    per row, one u8 per group, scale_g = clamp(round(s_g / s_row), 1, 255) * s_row. Returns fp32 [E,R,ng]."""
+    per row, one u8 per group, scale_g = clamp(round(s_g / s_row), 1, 255) * s_row. Returns fp32 [E,R,ng].
+
+    Rows whose scales underflow fp16 store s_row == 0, so every group of that row decodes to 0; the divide must
+    then be against 1.0, not against the zero super-scale, or dead rows (all-zero experts, pruned rows) produce
+    inf/NaN and the first token that routes there NaNs the whole eval stream."""
     s = s.float()
     smax = s.amax(-1, keepdim=True)
-    srow = (smax / 255.0).clamp_min(1e-9).half()
-    q = torch.clamp(torch.round(s / srow.float()), 1.0, 255.0)
+    srow = (smax / 255.0).half()
+    den = torch.where(srow > 0, srow, torch.ones_like(srow)).float()
+    q = torch.clamp(torch.round(s / den), 1.0, 255.0)
     return q * srow.float()
 
 
@@ -439,6 +444,11 @@ def _test_u8_scales():
     assert torch.allclose(s8[..., :1], torch.tensor([[1.0]]), atol=1e-3)
     assert torch.allclose(s8[..., 1:], step, atol=1e-6), (s8, step)
     print(f'row-max group {s8[..., 0].item():.4f}, tiny group floored to {s8[..., 1].item():.5f} (= one step)')
+    # dead rows and rows below fp16's range store s_row == 0: they must decode to 0, never inf/NaN (a real pack
+    # had 3 dead rows in linear_attn.in_proj_a plus one sub-fp16 row, which NaN'd the eval6 stream at 09:13)
+    s = torch.tensor([[[0.0, 0.0], [1e-9, 2e-9], [1e-6, 0.0]]])
+    s8 = u8_scales(s)
+    assert torch.isfinite(s8).all() and (s8 == 0).all(), s8
     print('u8 scale selftest ok')
 
 
