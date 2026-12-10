@@ -1284,6 +1284,242 @@ def cmd_flip(a):
     log(f'P5b {a.tag} {a.qdir}: KLD {r["kld_mean"]:.4f} p99 {r["kld_p99"]:.3f} top1 {r["top1_agree"]:.3f} (kept {kept}/{lm.n_layers})')
 
 
+# ======================================================================================
+# 1E route: refit each layer's router on the quantized model's own MoE inputs to reproduce the teacher's routing
+# ======================================================================================
+
+def teacher_pack(logits, k):
+    """Router logits [N,E] f32 -> (top-k logits f16, ids i16, logsumexp f32, log tail mass f32)."""
+    v, i = logits.topk(k, -1)
+    lse = torch.logsumexp(logits, -1)
+    lt = torch.logsumexp(logits.scatter(1, i, -torch.inf), -1) - lse
+    return v.half(), i.short(), lse, lt
+
+
+def route_kl(logits, t):
+    """KL(teacher || student) over the teacher's top-k experts plus one tail bucket, per position. t = teacher_pack."""
+    tv, ti, lse, lt = t
+    ti = ti.long()
+    ls = torch.log_softmax(logits, -1)
+    lps = ls.gather(1, ti)
+    lpt = tv.float() - lse[:, None]
+    lts = torch.logsumexp(logits.scatter(1, ti, -torch.inf), -1) - torch.logsumexp(logits, -1)
+    return (lpt.exp() * (lpt - lps)).sum(1) + lt.exp() * (lt - lts)
+
+
+def route_metrics(W, X, t, dev, chunk=32768):
+    """Mean top-k KL, top-8 Jaccard and normalized top-8 weight overlap of router W [E,H] on X [N,H], vs the teacher.
+    Runs the router as the runtime does (bf16 linear, f32 softmax); X streams in chunks."""
+    Wb = W.to(dev, torch.bfloat16)
+    kl = jac = ov = 0.0
+    for c in range(0, len(X), chunk):
+        sl = slice(c, c + chunk)
+        lg = F.linear(X[sl].to(dev, torch.bfloat16), Wb).float()
+        tt = tuple(x[sl].to(dev) for x in t)
+        kl += route_kl(lg, tt).sum().item()
+        ps, js = torch.softmax(lg, -1).topk(8, -1)
+        pt = (tt[1][:, :8].long(), (tt[0][:, :8].float() - tt[2][:, None]).exp())
+        eq = pt[0][:, :, None] == js[:, None, :]                     # [n,8t,8s]
+        jac += (eq.sum((1, 2)).float() / (16 - eq.sum((1, 2)).float())).sum().item()
+        wt, ws = pt[1] / pt[1].sum(1, keepdim=True), ps / ps.sum(1, keepdim=True)
+        ov += torch.minimum(wt, (eq * ws[:, None, :]).sum(2)).sum().item()
+    n = len(X)
+    return dict(kl=kl / n, jac=jac / n, ov=ov / n)
+
+
+def fit_router(W0, Xtr, ttr, Xva, tva, dev, lam=1e-2, lr=1e-3, steps=400, batch=65536, every=25, seed=0,
+               rank=16, dw_max=0.06, metric='ov'):
+    """Fit dW = A B (rank `rank`, 0 = full rank) so the router reproduces the teacher's top-k routing on the P4
+    model's own inputs: minimize KLtop(teacher || softmax(X (W0 + A B)^T)) + lam ||A B||^2 / ||W0||^2 by Adam in
+    fp32, then keep the (A, B) with the best held-out `metric` ('ov' = weighted top-8 routing overlap, higher is
+    better; 'kl' = KLtop, lower is better), checked at step 0 and every `every` steps.
+
+    87 train rows cannot identify 524K weights per layer (cal4c's trap), so dW is low-rank: A [E,r] = 0 and
+    B [r,H] ~ N(0, 1/H), which is 36,864 parameters at r=16 and starts exactly at dW = 0. Every step A is rescaled
+    so ||dW||/||W0|| <= dw_max: the drift correction is bounded by construction, not by hoping lam is small enough.
+    """
+    g = torch.Generator().manual_seed(seed)
+    W0 = W0.to(dev).float()
+    Xtr, ttr = Xtr.to(dev), tuple(x.to(dev) for x in ttr)
+    if rank:
+        A = torch.zeros(W0.shape[0], rank, device=dev, requires_grad=True)
+        B = (torch.randn(rank, W0.shape[1], generator=g) / W0.shape[1] ** 0.5).to(dev).requires_grad_(True)
+        par = [A, B]
+    else:
+        A, B = torch.zeros_like(W0, requires_grad=True), None
+        par = [A]
+
+    def dW():
+        return A if B is None else A @ B
+
+    opt = torch.optim.Adam(par, lr=lr)
+    den = W0.pow(2).sum()
+    n0 = W0.norm()
+
+    def better(new, old):  # 'ov' is maximized, 'kl' minimized
+        return new > old if metric == 'ov' else new < old
+
+    m = route_metrics((W0 + dW()).detach(), Xva, tva, dev)
+    best = (m[metric], 0, dW().detach().clone(), m)
+    for step in range(1, steps + 1):
+        idx = torch.randint(0, len(Xtr), (min(batch, len(Xtr)),), generator=g).to(dev)
+        d = dW()
+        loss = route_kl(F.linear(Xtr[idx].float(), W0 + d), tuple(x[idx] for x in ttr)).mean() \
+            + lam * d.pow(2).sum() / den
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+        with torch.no_grad():                      # hard cap: scaling A scales dW exactly
+            rel = dW().norm() / n0
+            if rel > dw_max:
+                A.mul_(dw_max / rel)
+        if step % every == 0 or step == steps:
+            m = route_metrics((W0 + dW()).detach(), Xva, tva, dev)
+            if better(m[metric], best[0]):
+                best = (m[metric], step, dW().detach().clone(), m)
+    return best[2].cpu(), best[1], best[3]
+
+
+def _test_route_fit():
+    """fit_router: under a linear input drift a rank-16 dW raises held-out weighted overlap and lowers top-8 KL
+    (the metric the gate uses), the hard cap holds ||dW||/||W0|| at dw_max, and with a huge lam dW stays ~0."""
+    torch.manual_seed(0)
+    E, H, N = 256, 64, 6000
+    W0 = torch.randn(E, H)
+    X = torch.randn(N, H)
+    Xs = X + X @ (0.4 * torch.randn(H, H) / H ** 0.5)           # student inputs: teacher's plus a fixed linear drift
+    t = teacher_pack(F.linear(X.bfloat16(), W0.bfloat16()).float(), 8)
+    sp = lambda x, a, b: tuple(y[a:b] for y in x) if isinstance(x, tuple) else x[a:b]
+    tr, va = (0, 5000), (5000, N)
+    args = (W0, Xs[:5000].bfloat16(), sp(t, *tr), Xs[5000:].bfloat16(), sp(t, *va), 'cpu')
+    m0 = route_metrics(W0, Xs[5000:], sp(t, *va), 'cpu')
+    for lam, rank, cap in ((1e-3, 16, 0.06), (1e-3, 0, 0.06), (1e9, 16, 0.06)):
+        dW, st, mv = fit_router(*args, lam=lam, lr=1e-2, steps=300, batch=2048, rank=rank, dw_max=cap)
+        m1 = route_metrics(W0 + dW, Xs[5000:], sp(t, *va), 'cpu')
+        rel = (dW.norm() / W0.norm()).item()
+        print(f'lam {lam:g} rank {rank}: val kl {m0["kl"]:.4f} -> {m1["kl"]:.4f}, jac {m0["jac"]:.3f} -> '
+              f'{m1["jac"]:.3f}, ov {m0["ov"]:.3f} -> {m1["ov"]:.3f}, |dW|/|W0| {rel:.4f} (cap {cap}), best step {st}')
+        assert rel <= cap + 1e-6, f'norm cap not enforced: {rel:.4f} > {cap}'
+        if lam < 1:
+            assert m1['ov'] > m0['ov'] and m1['kl'] < m0['kl']
+        else:
+            assert rel < 0.01
+    print('route selftest ok')
+
+
+class _Stop(Exception):
+    pass
+
+
+def cmd_route(a):
+    """1E: layer by layer (strictly sequential), refit the router on the P4 student's own MoE inputs so it reproduces
+    the BF16 teacher's routing (top-k KL + L2 anchor to the BF16 router), re-quantize to q8r, and keep it only if the
+    held-out KLtop of the re-quantized router beats the P4 one. Overlay: <qdir>_<tag>/routers.pt {layer: packed gate}."""
+    corp = torch.load(a.corpus)['rows']
+    qdir = f'{a.work}/q_{a.qdir}'
+    outdir = f'{qdir}_{a.tag}'
+    os.makedirs(outdir, exist_ok=True)
+    lm = LM(a.src)
+    ids = corp
+    N, T = ids.shape
+    S = Streams(f'{a.work}/ck_{a.tag}_{a.qdir}', lm, {'c': ids}, {'teacher': 'c', 'student': 'c'})
+    nv = max(1, round(N * a.val_frac))
+    g = torch.Generator().manual_seed(0)
+    tpos = torch.arange((N - nv) * T)                      # train rows come first, the val block is the tail
+    tpos = tpos[torch.randperm(len(tpos), generator=g)[:a.fit_tokens]].sort().values
+    jpath, opath = f'{outdir}/route.json', f'{outdir}/routers.pt'
+    resume = S.next > 0 and os.path.exists(jpath) and os.path.exists(opath)
+    logs = json.load(open(jpath))['layers'] if resume else []
+    overlay = torch.load(opath) if resume else {}
+    lo, hi = (int(x) for x in a.layers.split(':')) if a.layers else (0, lm.n_layers)
+    for L in range(max(S.next, lo), min(hi, lm.n_layers)):
+        t0 = time.time()
+        torch.cuda.reset_peak_memory_stats()
+        layer = lm.load_layer(L)
+        gate = layer.mlp.gate
+
+        def cap_t(mod, inp, out):
+            cap.append(tuple(x.cpu() for x in teacher_pack(out[0].float().reshape(-1, out[0].shape[-1]), a.topk)))
+        cap = []
+        hk = gate.register_forward_hook(cap_t)
+        with torch.no_grad():
+            advance(lm, layer, S, 'teacher', ids, a.bs)
+        hk.remove()
+        tp = tuple(torch.cat(x) for x in zip(*cap))        # per position: top-k logits, ids, lse, log tail
+        del cap
+        pk = torch.load(f'{qdir}/layer{L:02d}.pt', map_location='cpu')
+        tens = layer_tensors(layer)
+        m, pname, orig = tens['mlp.gate.weight']
+        W0 = orig.detach().float().cpu()                   # the anchor is the BF16 router, not the q8r one
+        with torch.no_grad():
+            for name, p in pk.items():
+                if name.startswith('experts.'):
+                    cb = pk.get(f'cb_{name.split(".")[1]}_{p["meta"]["codec"]}')
+                    q = QT(p, lm.dev, None if cb is None else cb.to(lm.dev).float(), trainable=False)
+                    P = getattr(layer.mlp.experts, name.split('.')[1] + '_proj')
+                    for r, e in enumerate(p['experts']):   # one at a time: a whole entry's temporaries do not fit
+                        P.data[e] = q(r)[0].to(P.dtype)
+                elif not name.startswith('cb_'):
+                    mm, pn, o = tens[name]
+                    set_param(mm, pn, QT(p, lm.dev, trainable=False)()[0].reshape(o.shape).to(o.dtype))
+        tens = None
+
+        def cap_s(mod, inp):                               # the MoE input; the outputs are not needed
+            cap.append(inp[0].detach().reshape(-1, inp[0].shape[-1]).to('cpu', torch.bfloat16))
+            raise _Stop
+        cap = []
+        hk = gate.register_forward_pre_hook(cap_s)
+        with torch.no_grad():
+            for b, h in batches(S.h['student'], a.bs):
+                try:
+                    lm.run_layer(layer, h.to(lm.dev), ids[b:b + h.shape[0]].to(lm.dev))
+                except _Stop:
+                    pass
+        hk.remove()
+        Xs = torch.cat(cap)
+        del cap
+        Xtr, Xva = Xs[tpos], Xs[(N - nv) * T:]
+        del Xs
+        ttr, tva = tuple(x[tpos] for x in tp), tuple(x[(N - nv) * T:] for x in tp)
+        del tp
+        dW, best, mv = fit_router(W0, Xtr, ttr, Xva, tva, lm.dev, lam=a.lam, lr=a.lr, steps=a.steps,
+                                  rank=a.rank, dw_max=a.dw_max, metric='ov')
+        Wn, pkn = quant_tensor((W0 + dW).to(lm.dev)[None], 'q8r', False, L)   # as P4's trunk: RTN q8r, unrotated
+        Wn = Wn[0].to(orig.dtype)
+        Wp = QT(pk['mlp.gate.weight'], lm.dev, trainable=False)()[0].reshape(orig.shape).to(orig.dtype)
+        m_bf, m0, m1 = (route_metrics(w, Xva, tva, lm.dev) for w in (W0, Wp, Wn))
+        # gate on the routing the runtime actually uses: the q8r router must beat P4's by ov_margin on
+        # held-out weighted top-8 overlap (the top-32 KL this used to score moves mass to experts the
+        # model never selects, which is how the first 1E pass got -23% KLtop and +0.0055 eval6)
+        keep = m1['ov'] > m0['ov'] + a.ov_margin
+        if keep:
+            overlay[L] = pkn
+        with torch.no_grad():
+            set_param(m, pname, Wn if keep else Wp)
+            advance(lm, layer, S, 'student', ids, a.bs)
+        logs.append(dict(layer=L, kl_bf=m_bf['kl'], ov_bf=m_bf['ov'], kl_before=m0['kl'], kl_after=m1['kl'],
+                         jac_before=m0['jac'], jac_after=m1['jac'], ov_before=m0['ov'], ov_after=m1['ov'],
+                         ov_val_fit=mv['ov'], dw_rel=(dW.norm() / W0.norm()).item(), best_step=best, kept=keep,
+                         rank=a.rank, dw_max=a.dw_max, ov_margin=a.ov_margin, sec=time.time() - t0,
+                         peak_gib=torch.cuda.max_memory_allocated() / 2**30))
+        torch.save(overlay, opath + '.tmp')
+        os.replace(opath + '.tmp', opath)
+        json.dump(dict(args=vars(a), layers=logs), open(jpath + '.tmp', 'w'), indent=1)
+        os.replace(jpath + '.tmp', jpath)
+        lm.unload_layer(L)
+        del Xtr, Xva, ttr, tva, pk, pkn
+        torch.cuda.empty_cache()
+        S.save(L + 1)
+        d = logs[-1]
+        log(f'1E {a.tag} layer {L}: w-overlap {d["ov_before"]:.4f} -> {d["ov_after"]:.4f} '
+            f'({d["ov_after"] - d["ov_before"]:+.4f}, bf16 {d["ov_bf"]:.4f}), top8 jac {d["jac_before"]:.4f} -> '
+            f'{d["jac_after"]:.4f}, KLtop8 {d["kl_before"]:.5f} -> {d["kl_after"]:.5f}, |dW|/|W0| {d["dw_rel"]:.4f} '
+            f'(rank {a.rank}, step {best}), {"KEEP" if keep else "ROLLBACK"}, {d["sec"]:.0f}s, '
+            f'peak {d["peak_gib"]:.1f} GiB')
+    log(f'1E {a.tag} {a.qdir}: kept {sum(d["kept"] for d in logs)}/{len(logs)} routers')
+
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--src', default=os.path.expanduser('~/bcq/src'))
@@ -1339,6 +1575,22 @@ def main():
     s.add_argument('--passes', type=int, default=3)
     s.add_argument('--nn', type=int, default=4)
     s.add_argument('--prior', type=float, default=256)
+    s = sp.add_parser('route')
+    s.add_argument('--qdir', required=True, help='P4 output q_<qdir> whose routers are refit')
+    s.add_argument('--corpus', required=True, help='.pt with rows = int token ids [N, T] (bench/make_routerset.py)')
+    s.add_argument('--val-frac', type=float, default=0.125)
+    s.add_argument('--tag', default='route')
+    s.add_argument('--bs', type=int, default=2)
+    s.add_argument('--lam', type=float, default=1e-2)
+    s.add_argument('--lr', type=float, default=1e-3)
+    s.add_argument('--steps', type=int, default=400)
+    s.add_argument('--fit-tokens', type=int, default=262144)
+    s.add_argument('--topk', type=int, default=8, help='teacher top-k for the KL; keep it at the runtime top-k')
+    s.add_argument('--rank', type=int, default=16, help='rank of dW = A B; 0 = full rank (524K params)')
+    s.add_argument('--dw-max', type=float, default=0.06, help='hard cap on ||dW||/||W0|| while fitting')
+    s.add_argument('--ov-margin', type=float, default=0.0005,
+                   help='keep a layer only if held-out q8r weighted overlap beats P4 by this much')
+    s.add_argument('--layers', default=None, help='A:B layer range (smoke test); default all layers')
     a = p.parse_args()
     if a.cmd == 'corpus' and a.out is None:
         a.out = a.work
@@ -1347,4 +1599,7 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    if sys.argv[1:] == ['--selftest']:
+        _test_route_fit()
+    else:
+        main()

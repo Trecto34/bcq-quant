@@ -9,6 +9,8 @@ Writes the p36-perplexity --kl-out format (f32 kl, nll_q, q_tail, i32 flags) for
   --chunk-step N               score chunks 0, N, 2N, ... only (quick controls; not report.py compatible)
   --oracle-router              a BF16 teacher stream runs alongside; every layer's experts get the teacher's top-k
                                ids and weights (upper bound on what router alignment can recover)
+  --router routers.pt          replace each listed layer's gate with the q8r entry from a `bcq-quant route`
+                               overlay (1E), without re-packing
 """
 import argparse
 import os
@@ -70,6 +72,7 @@ def main():
     p.add_argument('--oracle-router', action='store_true')
     p.add_argument('--trunk-q6r', default=None, help='regex of trunk tensors to re-quantize as q6r RTN (ablation)')
     p.add_argument('--head-q6r', action='store_true', help='lm_head as q6r RTN instead of the packed q8r (ablation)')
+    p.add_argument('--router', default=None, help='routers.pt overlay from bcq-quant route (1E router alignment)')
     a = p.parse_args()
     parts = set(a.parts.split(',')) if a.qdir else set()
 
@@ -77,6 +80,7 @@ def main():
         orig = Q.MmapEmbedding.forward
         Q.MmapEmbedding.forward = lambda self, ids: q4_rows(orig(self, ids).float()).to(Q.DT)
 
+    router = torch.load(a.router, map_location='cpu') if a.router else {}
     all_ids, ctx, first = read_tokens(a.tokens)
     chunks = list(range(0, all_ids.shape[0], a.chunk_step))
     ids = all_ids[chunks]
@@ -98,6 +102,9 @@ def main():
                 advance(lm, layer, S, 't', ids, a.bs)
             if parts - {'head'}:
                 apply_q(layer, torch.load(f'{a.qdir}/layer{L:02d}.pt', map_location='cpu'), parts, lm.dev, a.trunk_q6r, L)
+            if L in router:  # 1E: the refitted q8r router replaces the packed one
+                m, pname, orig = layer_tensors(layer)['mlp.gate.weight']
+                set_param(m, pname, QT(router[L], lm.dev, trainable=False)()[0].reshape(orig.shape).to(orig.dtype))
             if a.oracle_router:  # same batches in the same order: batch k gets the teacher's routing of batch k
                 it = iter(route)
                 ex.forward = lambda h, ti, tw: orig(h, *next(it))
@@ -152,7 +159,7 @@ def main():
                     tot += [kl.sum().item(), (fl & 1).sum().item(), ((fl >> 1) & 1).sum().item(), R]
         os.replace(a.out + '.tmp', a.out)
     shutil.rmtree(ck, ignore_errors=True)
-    log(f'eval6 {a.qdir or "control"} parts={sorted(parts)} ngram={a.ngram} chunks={len(chunks)}: '
+    log(f'eval6 {a.qdir or "control"} router={len(router) or "none"} parts={sorted(parts)} ngram={a.ngram} chunks={len(chunks)}: '
         f'KL {tot[0] / tot[3]:.5f} top1 {100 * tot[1] / tot[3]:.2f}% top5 {100 * tot[2] / tot[3]:.2f}%')
 
 
