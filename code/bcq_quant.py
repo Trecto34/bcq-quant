@@ -517,10 +517,18 @@ def cmd_stats(a):
 # quantization of one loaded layer (P2 RTN classes, P4 GPTQ)
 # ======================================================================================
 
-def codebooks_for(W, codec, rotate, dev):
+def codebooks_for(W, codec, rotate, dev, fit=False, seed=None):
+    """V5-2B: --cb fit replaces the analytic N(0,1) codebook with one Lloyd-Max/k-means codebook fitted on this
+    (layer, projection)'s own rotated weights. The rotation makes them roughly Gaussian, so the expected gain is
+    small and concentrated where a layer's scale distribution departs from N(0,1); --cb gauss is the baseline."""
     if codec not in C.PV_K:
         return None
     k = C.PV_K[codec]
+    if fit:
+        sample = W[:min(32, W.shape[0])].float()
+        if rotate:
+            sample = C.rot(sample, C.signs(W.shape[-1], seed, dev))
+        return C.fit_codebook(sample, k, dev, grp=C.xcoal_groups(W.shape[-1], codec))
     if rotate:
         return C.gauss_codebook(k, dev)
     return C.fit_codebook(W, k, dev, grp=C.xcoal_groups(W.shape[-1], codec))
@@ -874,7 +882,8 @@ def cmd_gptq(a):
                     W3 = Wall[si]
                     key = f'cb_{proj}_{codec}'
                     if key not in packed:
-                        packed[key] = codebooks_for(Wall, codec, rotate, lm.dev)
+                        packed[key] = codebooks_for(Wall, codec, rotate, lm.dev,
+                                                    fit=(a.cb == 'fit'), seed=layer_seed(L, Kdim))
                     cb = packed[key]
                     # Adaptive per-expert damping prevents rank-deficient cold/med experts from overfitting H (2.2x blowup at damp=0.01)
                     n_sel = cnt[sel].to(lm.dev)
@@ -1685,6 +1694,9 @@ def main():
                    help='log each layer output rel-MSE vs the BF16 teacher (works at alpha 0 too)')
     s.add_argument('--scales', choices=('fp16', 'u8'), default='fp16',
                    help='group-scale format to pack: fp16 (2B/group) or u8 (1B/group + fp16 row super-scale, V5-2A)')
+    s.add_argument('--cb', choices=('gauss', 'fit'), default='gauss',
+                   help='pair-VQ codebook: gauss = shared analytic N(0,1) (baseline), fit = one Lloyd-Max codebook '
+                        'per (layer, projection) fitted on its rotated weights (V5-2B)')
     s.add_argument('--layers', default=None, help='A:B layer range (smoke test); default all layers')
     s = sp.add_parser('polish')
     s.add_argument('--alloc', default='alloc500k')
