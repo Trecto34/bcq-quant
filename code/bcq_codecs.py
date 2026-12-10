@@ -242,7 +242,20 @@ def gptq(W, H, codec, grp, cb=None, damp=0.08, block=128):
     d_t = torch.as_tensor(damp, device=W.device, dtype=W.dtype)
     lam = d_t * diag.mean(-1)
     H += torch.diag_embed(lam[:, None].expand(E, K))
-    L = torch.linalg.cholesky(H)
+    # A cold or rank-deficient expert can stay non-PD at its adaptive damping (real failure: layer 13 of the
+    # v4a-cal4a u8 alloc, leading minor 1089). Escalate damping only on the offending batch elements, up to
+    # 1000x, and symmetrize first; the heavy damping only softens GPTQ for that expert, it never corrupts others.
+    L, info = torch.linalg.cholesky_ex(H)
+    if info.any():
+        bad = info != 0
+        for it in range(3):
+            Hb = 0.5 * (H[bad] + H[bad].transpose(-1, -2))
+            H[bad] = Hb + torch.diag_embed((lam[bad] * 10.0 ** (it + 1))[:, None].expand(int(bad.sum()), K))
+            L, info = torch.linalg.cholesky_ex(H)
+            if not info.any():
+                break
+        print(f'gptq: escalated damping on {int(bad.sum())} non-PD expert(s), info={info.tolist()}')
+        assert not info.any(), f'gptq: H still not positive-definite after 1000x damping: {info.nonzero().flatten().tolist()}'
     Hinv = torch.cholesky_inverse(L)
     U = torch.linalg.cholesky(Hinv, upper=True)
     del H, L, Hinv
@@ -419,6 +432,18 @@ def _test_flip():
     print('flip test ok')
 
 
+def _test_gptq_nonpd():
+    """gptq must not raise on a non-PD Hessian: damping escalates per offending expert (layer-13 failure)."""
+    torch.manual_seed(0)
+    E, R, K = 2, 8, 128
+    H = torch.eye(K).repeat(E, 1, 1)
+    H[0, 5, 5] = -1.0                                  # non-PD even after the 0.08 mean-diagonal damping
+    W = torch.randn(E, R, K)
+    Q, codes, s = gptq(W, H, 'pv2', xcoal_groups(K, 'pv2'), gauss_codebook(16, 'cpu'))
+    assert torch.isfinite(Q).all() and torch.isfinite(s).all()
+    print('gptq non-PD damping test ok')
+
+
 def _test_u8_scales():
     """u8_scales: what the format costs in weight space, not in scale space. With realistic per-group scales
     (a row's groups within ~an order of magnitude, as in a real weight matrix) the reconstructed weights move well
@@ -485,3 +510,5 @@ def _selftest():
 if __name__ == '__main__':
     _selftest()
     _test_flip()
+    _test_gptq_nonpd()
+    _test_u8_scales()
