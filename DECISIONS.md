@@ -167,6 +167,9 @@ Status 2026-12-06 (details in `tests/bcq_bench/RESULTS.md`):
   path measured above).
 - P0.3 done: `nf4b` over `q4s`, `pv2` over `u2`/`n2`, one pv2 codebook per tensor,
   WHT-32 on trunk/gate_up and none on down; `pv25` sits on the pv2-nf4b log chord.
+- 2026-12-10: `e8p` (8D magnitude VQ, 256-entry Gaussian codebook + sign byte, 2.125 bpw)
+  rejected: at pv2's bpw it is worse on layer 0 (cal4a codec_sweep rel. err gate_up
+  0.0220 vs 0.0184, down 0.0648 vs 0.0507). `pv2` stays the 2-bit codec.
 
 0.1 Routing skew: run p36 qwen4exp (NanoPlus) with the expert profiler
 (`P36_VK_STREAMING_EXPERT_PROFILE`, add weight accumulation, see
