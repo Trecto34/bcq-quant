@@ -17,13 +17,17 @@ Bit-packing matches tests/bcq_bench/bcq_gemv.comp LAYOUT=1 (XCOAL) with packed f
 """
 import argparse
 import json
+import math
 import os
 import re
 import shutil
 import time
 
 import numpy as np
-import torch
+try:
+    import torch
+except ImportError:  # the codec helpers (pack_matrix_xcoal, NF4) are NumPy-only; main() needs torch
+    torch = None
 from safetensors import safe_open
 from safetensors.numpy import save_file as save_st_numpy
 
@@ -82,33 +86,84 @@ def align_u32(arr_u32, align_words=16):
     return arr_u32
 
 
-def u8_scale_bytes(scales, ng):
-    """V5-2A expert-scale block: per row, ng u8 group scales + one f16 super-scale, padded to 4 bytes.
+def _hadamard32():
+    H = np.ones((1, 1), dtype=np.float32)
+    while H.shape[0] < 32:
+        H = np.block([[H, H], [H, -H]])
+    return H / math.sqrt(32.0)
 
-    scale_g = q_g * s_row, so a row of all-zero (or sub-fp16) scales stores s_row == 0 and decodes to 0 -- the
-    same guard the torch encoder needs, kept here so a dead expert row can never produce NaN."""
+
+H32 = _hadamard32()
+
+
+def make_signs(K, seed):
+    """Deterministic +/-1 sign vector and packed uint32[K/32] bitmask matching bcq_wht32.comp."""
+    rng = np.random.default_rng(seed)
+    bits = rng.integers(0, 2, size=K, dtype=np.uint32)  # 1 -> +1, 0 -> -1
+    words = np.bitwise_or.reduce(
+        bits.reshape(K // 32, 32) << np.arange(32, dtype=np.uint32)[None, :],
+        axis=1,
+    ).astype(np.uint32)
+    s = bits.astype(np.float32) * 2.0 - 1.0
+    return s, words
+
+
+def rot_wht32(W, s):
+    """W [..., K] float32 -> (W * s) @ blockdiag(H32)."""
+    K = W.shape[-1]
+    return ((W * s).reshape(*W.shape[:-1], K // 32, 32) @ H32).reshape(W.shape)
+
+
+def xcoal_groups(K, codec):
+    """Map each column 0..K-1 to its XCOAL scale group index (0..K/128-1)."""
+    W = wpl_of(codec)
+    if codec == 'q8r' or K % W:
+        return np.arange(K, dtype=np.int64) // 128
+    LPR = min(32, K // W)
+    if K % (LPR * W):
+        return np.arange(K, dtype=np.int64) // 128
+    T = K // (LPR * W)
+    XPL = W // 8
+    g = np.empty(K, dtype=np.int64)
+    for t in range(T):
+        for j in range(LPR):
+            li = t * LPR + j
+            for e in range(XPL):
+                xg = (t * XPL + e) * LPR + j
+                g[xg * 8:(xg + 1) * 8] = li * W // 128
+    return g
+
+
+def u8_scale_bytes(scales, ng):
+    """V5-2A expert-scale block: q_g[N, ng] u8 + s_row[N] f16, padded to 4-byte boundary.
+
+    scale_g = q_g * s_row, so a dead/sub-fp16 row stores s_row == 0 and decodes to 0,
+    and individual zero groups store q_g == 0 (BCQ-02 fix: [0, 255] clamp + odd-N padding)."""
     sc = np.asarray(scales, dtype=np.float32)
     N = sc.shape[0]
     assert ng % 4 == 0, ng                      # keeps the u8 array 4-byte aligned (G=128 -> ng = K/128)
     smax = sc.max(axis=1, keepdims=True) if ng else np.zeros((N, 1), np.float32)
     srow = (smax / 255.0).astype(np.float16)    # f16[rows]; underflow -> 0 -> row decodes to 0 (guard)
     den = np.where(srow > 0, srow.astype(np.float32), 1.0)
-    q = np.clip(np.round(sc / den), 1, 255).astype(np.uint8)
+    q = np.clip(np.round(sc / den), 0, 255).astype(np.uint8)
     q_bytes = np.ascontiguousarray(q).reshape(-1)                       # [rows * ng]  u8 group scales
     s_bytes = np.ascontiguousarray(srow).reshape(-1).view(np.uint8)     # [rows * 2]   f16 row super-scales
-    return np.concatenate([q_bytes, s_bytes]), N
+    raw = np.concatenate([q_bytes, s_bytes])
+    rem = len(raw) % 4
+    if rem:
+        raw = np.concatenate([raw, np.zeros(4 - rem, dtype=np.uint8)])
+    return raw, N
 
 
 def pack_matrix_xcoal(codes_u8, scales_f16, codec, expert_scales='fp16'):
     """Pack one 2D matrix: codes_u8 [N, K or K/2], scales [N, ng].
-    Returns (blob_u32 (64B aligned), hi_off_words, sc_off_words, lpr, u8_scales)."""
+    Returns (blob_u32 (64B aligned), hi_off_words, sc_off_words, lpr)."""
     N = codes_u8.shape[0]
     ng = scales_f16.shape[1]
     K = codes_u8.shape[1] * (2 if codec in PV else 1)
     assert scales_f16.shape == (N, max(1, (K + 127) // 128)), (codes_u8.shape, scales_f16.shape)
-    u8_scales = expert_scales == 'u8'
 
-    if u8_scales:
+    if expert_scales == 'u8':
         raw, _stride = u8_scale_bytes(scales_f16, ng)
         sc_u32 = np.ascontiguousarray(raw).view(np.uint32)
     else:
@@ -128,7 +183,7 @@ def pack_matrix_xcoal(codes_u8, scales_f16, codec, expert_scales='fp16'):
         hi_off = len(code_u32)
         sc_off = hi_off
         blob = align_u32(np.concatenate([code_u32, sc_u32]), 16)
-        return blob, int(hi_off), int(sc_off), 1, u8_scales
+        return blob, int(hi_off), int(sc_off), 1
 
     k0, k1, lpr = xcoal_k_map(K, codec)
     nl = k0.shape[0]
@@ -155,7 +210,7 @@ def pack_matrix_xcoal(codes_u8, scales_f16, codec, expert_scales='fp16'):
         else:
             sc_off = hi_off
             blob = align_u32(np.concatenate([code_u32, sc_u32]), 16)
-        return blob, int(hi_off), int(sc_off), int(lpr), u8_scales
+        return blob, int(hi_off), int(sc_off), int(lpr)
 
     if codec in ('nf4b', 'q6r'):
         c0 = codes_u8[:, k0].astype(np.uint32)                # [N, nl, 4, 4]
@@ -181,7 +236,7 @@ def pack_matrix_xcoal(codes_u8, scales_f16, codec, expert_scales='fp16'):
         else:
             sc_off = hi_off
             blob = align_u32(np.concatenate([code_u32, sc_u32]), 16)
-        return blob, int(hi_off), int(sc_off), int(lpr), u8_scales
+        return blob, int(hi_off), int(sc_off), int(lpr)
 
     raise ValueError(f'unknown codec: {codec}')
 
@@ -221,6 +276,13 @@ def pack_ple_ngram(reader, out_path, mode):
     t0 = time.time()
     with open(out_path, 'wb') as out:
         for i, name in enumerate(shards):
+            if mode == 'bf16':  # raw BF16 bytes, no quantization: 256 B/row
+                raw = reader.get_bf16_u16(name)
+                rows, D = raw.shape
+                dim = D
+                total_rows += rows
+                out.write(np.ascontiguousarray(raw).tobytes())
+                continue
             W = reader.get_f32(name)  # [rows, 128]
             rows, D = W.shape
             dim = D
@@ -248,7 +310,7 @@ def pack_ple_ngram(reader, out_path, mode):
                 raise ValueError(mode)
             if (i + 1) % 32 == 0 or i + 1 == len(shards):
                 log(f'  ple_ngram ({mode}): shard {i + 1}/{len(shards)} ({time.time() - t0:.0f}s)')
-    rec_bytes = (4 + dim) if mode == 'q8' else (4 + dim // 2)
+    rec_bytes = {'q8': 4 + dim, 'bf16': 2 * dim}.get(mode, 4 + dim // 2)
     return {'file': os.path.basename(out_path), 'codec': mode, 'rows': total_rows, 'dim': dim,
             'row_bytes': rec_bytes, 'size_bytes': total_rows * rec_bytes}
 
@@ -259,7 +321,7 @@ def main():
     ap.add_argument('--qdir', required=True, help='P4/P5 output directory (layer00..39.pt + head.pt)')
     ap.add_argument('--stats', required=True, help='P1 stats directory (layer00..39.pt for hot->cold expert perm)')
     ap.add_argument('--out', required=True, help='Output BCQ container directory')
-    ap.add_argument('--pack-ple', choices=('skip', 'q4', 'q8'), default='skip',
+    ap.add_argument('--pack-ple', choices=('skip', 'q4', 'q8', 'bf16'), default='skip',
                     help='Optionally pack the 38 GiB BF16 PLE n-gram table to ple_ngram.bin')
     ap.add_argument('--ple-manifest', default=None,
                     help='Existing bcq.json whose ple_ngram entry is copied when --pack-ple skip (a null entry '
@@ -308,7 +370,7 @@ def main():
         if row_perm is not None:
             codes = codes[row_perm]
             scales = scales[row_perm]
-        blob_u32, hi_off, sc_off, lpr, _u8 = pack_matrix_xcoal(codes, scales, codec)
+        blob_u32, hi_off, sc_off, lpr = pack_matrix_xcoal(codes, scales, codec)
         blob_u8 = blob_u32.view(np.uint8)
         st_key = full_name.replace('.', '__')
         trunk_tensors[st_key] = blob_u8
@@ -430,10 +492,11 @@ def main():
         gu_lpr = dn_lpr = 0
         for new_e in range(E):
             orig_e = int(perm[new_e])
+            u8_flag = 0x100 if a.expert_scales == 'u8' else 0
             # gate_up
             c_gu, codes_gu, sc_gu = by_exp['gate_up'][orig_e]
-            b_gu, hi_gu, sc_off_gu, lpr_g, u8_gu = pack_matrix_xcoal(codes_gu, sc_gu, c_gu, a.expert_scales)
-            etable[new_e, 0] = CODEC_ID[c_gu] | (0x100 if u8_gu else 0)
+            b_gu, hi_gu, sc_off_gu, lpr_g = pack_matrix_xcoal(codes_gu, sc_gu, c_gu, a.expert_scales)
+            etable[new_e, 0] = CODEC_ID[c_gu] | u8_flag
             etable[new_e, 1] = cur_words
             etable[new_e, 2] = hi_gu
             etable[new_e, 3] = sc_off_gu
@@ -443,8 +506,8 @@ def main():
             gu_lpr = lpr_g
             # down
             c_dn, codes_dn, sc_dn = by_exp['down'][orig_e]
-            b_dn, hi_dn, sc_off_dn, lpr_d, u8_dn = pack_matrix_xcoal(codes_dn, sc_dn, c_dn, a.expert_scales)
-            etable[new_e, 4] = CODEC_ID[c_dn] | (0x100 if u8_dn else 0)
+            b_dn, hi_dn, sc_off_dn, lpr_d = pack_matrix_xcoal(codes_dn, sc_dn, c_dn, a.expert_scales)
+            etable[new_e, 4] = CODEC_ID[c_dn] | u8_flag
             etable[new_e, 5] = cur_words
             etable[new_e, 6] = hi_dn
             etable[new_e, 7] = sc_off_dn
@@ -486,7 +549,7 @@ def main():
     # ---- Save head.safetensors (lm_head q8r + embed_tokens BF16 host mmap) ----
     head_pk = torch.load(f'{a.qdir}/head.pt', map_location='cpu')['lm_head']
     hm = head_pk['meta']
-    h_blob, h_hi, h_sc, h_lpr, _u8h = pack_matrix_xcoal(
+    h_blob, h_hi, h_sc, h_lpr = pack_matrix_xcoal(
         head_pk['codes'][0].numpy(), head_pk['scales'][0].numpy().astype(np.float16), hm['codec'])
     h_blob_u8 = h_blob.view(np.uint8)
     emb_u16 = reader.get_bf16_u16(f'{PFX}embed_tokens.weight')
