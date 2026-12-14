@@ -58,7 +58,7 @@ def xcoal_k_map(K, codec):
     ppw = 4 if four else 8
     xpl = W // 8
     nl = K // W
-    LPR = min(32, nl)
+    LPR = math.gcd(32, nl)
     xcoal = (K % (LPR * W) == 0)
     li = np.arange(nl, dtype=np.int64)[:, None, None]     # [nl, 1, 1]
     q = np.arange(4, dtype=np.int64)[None, :, None]       # [1, 4, 1]
@@ -119,7 +119,7 @@ def xcoal_groups(K, codec):
     W = wpl_of(codec)
     if codec == 'q8r' or K % W:
         return np.arange(K, dtype=np.int64) // 128
-    LPR = min(32, K // W)
+    LPR = math.gcd(32, K // W)
     if K % (LPR * W):
         return np.arange(K, dtype=np.int64) // 128
     T = K // (LPR * W)

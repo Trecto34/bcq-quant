@@ -57,11 +57,11 @@ def wpl(codec):
 
 
 def xcoal_groups(K, codec):
-    """group id (0..K/128-1) for every k under the XCOAL layout (LPR = min(32, K/WPL))."""
+    """group id (0..K/128-1) for every k under the XCOAL layout (LPR = gcd(32, K/WPL))."""
     W = wpl(codec)
     if codec == 'q8r' or K % W:
         return torch.arange(K) // G
-    LPR = min(32, K // W)
+    LPR = math.gcd(32, K // W)
     if K % (LPR * W):
         return torch.arange(K) // G
     T = K // (LPR * W)
