@@ -167,3 +167,16 @@ Full table, parity notes and Phase 4 kernel caveats: `~/bcq/perf/phase5/summary.
   kernels remove fallback warnings but change GPTQ outputs via reduction order and pay first-run Triton
   JIT compile; `BCQ_REF_KERNELS=1` pins reference kernels for bit-exact parity. `--skip-eval` skips
   `q8_head` + `final_eval` on tuning runs; default final evaluation behavior unchanged.
+
+## Phase 6 — Dynamic VRAM-aware caching (2026-12-16)
+
+Summary: `~/bcq/perf/phase6/summary.md`. `vram_ok()` checks `torch.cuda.mem_get_info()` against
+`cache + active chunk + BCQ_VRAM_MARGIN_GIB` (default 1.25 GiB); both P4 `mlp_cache` and P5
+train/val prefix slices use GPU resident tensors when safe, else pinned host + `non_blocking=True`.
+Multi-epoch P5 reuses the same prefix cache. Swaps-free stream checkpoint snapshots prevent async
+save races.
+- P4 `--layers 0:1 --skip-eval`, `BCQ_REF_KERNELS=1`: bit-identical vs Phase 0 baseline
+  (200/200 tensors) in CUDA-cache and pinned fallback; peak 6.93 GiB profiled (1.11 GiB mlp cache),
+   41-42 s layer.
+- P5 same flags: allclose vs Phase 1 baseline (max diff 3.05e-5 CUDA / 1.53e-5 pinned), val
+  `0.00144 -> 0.00136 KEEP`; peak 4.57 GiB, 25-27 s layer.

@@ -394,10 +394,10 @@ class Streams:
             self.h = {n: [lm.embed_ids(ids[s][b:b + 1]).cpu() for b in range(len(ids[s]))] for n, s in names.items()}
             self.next = 0
 
-    def save(self, next_layer):
+    def save(self, next_layer, h=None):
         self.next = next_layer
         tmp = f'{self.ckdir}/streams.tmp'
-        torch.save({'h': self.h, 'next': next_layer}, tmp)
+        torch.save({'h': self.h if h is None else h, 'next': next_layer}, tmp)
         os.replace(tmp, f'{self.ckdir}/streams.pt')
 
 
@@ -446,6 +446,15 @@ class Bg:
     def close(self):
         self.flush()
         self._pool.shutdown(wait=True)
+
+
+def vram_ok(need_bytes):
+    """True when CUDA free memory can take need_bytes and still leave the safety margin (configurable)."""
+    if not torch.cuda.is_available():
+        return False
+    free, _ = torch.cuda.mem_get_info()
+    margin = int(float(os.environ.get('BCQ_VRAM_MARGIN_GIB', '1.25')) * 2 ** 30)
+    return free >= need_bytes + margin
 
 
 def batches(lst, bs):
@@ -899,9 +908,19 @@ def cmd_gptq(a):
             advance(lm, layer, S, 'calib', ids['calib'], a.bs, keep=False)
         un2()
         ex.__dict__.pop('forward', None)
+        # Dynamic headroom: either keep captured MLP inputs on GPU across all chunks, or pinned host + async HtoD.
+        ch = a.hchunk
+        cache_bytes = sum(h.numel() * h.element_size() + k.numel() * k.element_size() for h, k in mlp_cache)
+        chunk_bytes = ch * (Hd * Hd + I * I) * 4 * (2 if a.gptaq_alpha else 1)
+        mlp_on_gpu = vram_ok(cache_bytes + chunk_bytes)
+        if mlp_on_gpu:
+            mlp_cache = [(h.to(lm.dev), k.to(lm.dev)) for h, k in mlp_cache]
+        else:
+            mlp_cache = [(h.pin_memory(), k.pin_memory()) for h, k in mlp_cache]
+        log(f'P4 layer {L}: mlp_cache={"cuda" if mlp_on_gpu else "pinned"} '
+            f'{cache_bytes / 2**30:.2f} GiB + chunk {chunk_bytes / 2**30:.2f} GiB')
 
         # ---- expert Hessians in chunks of experts (computed directly from cached MLP inputs) ----
-        ch = a.hchunk
         for e0 in range(0, E, ch):
             e1 = min(E, e0 + ch)
             Hgu = torch.zeros(e1 - e0, Hd, Hd, device=lm.dev)
@@ -910,13 +929,17 @@ def cmd_gptq(a):
             dHdn = torch.zeros_like(Hdn) if a.gptaq_alpha else None
             cnt = torch.zeros(E)
             with torch.no_grad():
-                for bi, (h_cpu, topk_cpu) in enumerate(mlp_cache):
-                    h_gpu = h_cpu.to(lm.dev)
+                for bi, (h_buf, topk_buf) in enumerate(mlp_cache):
+                    if mlp_on_gpu:
+                        h_gpu = h_buf
+                        flat = topk_buf.to(dtype=torch.long).reshape(-1)
+                    else:
+                        h_gpu = h_buf.to(lm.dev, non_blocking=True)
+                        flat = topk_buf.to(lm.dev, dtype=torch.long, non_blocking=True).reshape(-1)
                     h_t = tch[bi].to(lm.dev) if a.gptaq_alpha else None
-                    flat = topk_cpu.to(lm.dev, dtype=torch.long).reshape(-1)
                     order = torch.argsort(flat, stable=True)
                     counts = torch.bincount(flat, minlength=E).tolist()
-                    tok_all = order // topk_cpu.shape[1]
+                    tok_all = order // topk_buf.shape[1]
                     start = 0
                     for e, n_tok in enumerate(counts):
                         if n_tok == 0:
@@ -1016,7 +1039,8 @@ def cmd_gptq(a):
         GPTAQ['shift'] = GPTAQ['w'] = 0.0
         bg.save(f'{outdir}/layer{L:02d}.pt', packed)
         lm.unload_layer(L)
-        bg.save(f'{S.ckdir}/streams.pt', stream_fn=lambda: S.save(L + 1))
+        stream_snap = {k: list(v) for k, v in S.h.items()}
+        bg.save(f'{S.ckdir}/streams.pt', stream_fn=lambda: S.save(L + 1, stream_snap))
         log(f'P4 {tag} layer {L}: {time.time() - t0:.0f}s{extra}')
     bg.flush()
     bg.close()
@@ -1130,13 +1154,6 @@ def cmd_polish(a):
             nxt = bg.load(lambda L=L: lm.save_layer_cpu(L + 1))
         with torch.no_grad():
             tgt = advance(lm, layer, S, 'teacher', ids['calib'], a.bs)   # teacher stream moves on unquantized
-        # causal prefix pieces are identical across val (x2) and every train epoch: pre-slice once
-        # ponytail: only for <=1 epoch; multi-epoch runs re-slice per epoch to keep the cache bounded (a.seq * rows)
-        h_pre = t_pre = id_pre = None
-        if a.epochs <= 1:
-            h_pre = {i: S.h['calib'][i][:, :a.seq].contiguous() for i in val_rows + train_rows}
-            t_pre = {i: tgt[i][:, :a.seq].contiguous() for i in val_rows + train_rows}
-            id_pre = {i: ids['calib'][i][:a.seq].contiguous() for i in val_rows + train_rows}
         for proj in ('gate_up_proj', 'down_proj'):  # experts run from QT below; free the 3 GiB fp32 originals
             layer.mlp.experts._parameters[proj] = None
         torch.cuda.empty_cache()
@@ -1231,16 +1248,41 @@ def cmd_polish(a):
                 bind(r16=True)
                 for b in range(0, len(val_rows), a.bs):
                     sel = val_rows[b:b + a.bs]
-                    hx = [h_pre[i] for i in sel] if h_pre is not None else [S.h['calib'][i][:, :a.seq] for i in sel]
-                    ty = [t_pre[i] for i in sel] if t_pre is not None else [tgt[i][:, :a.seq] for i in sel]
-                    ix = [id_pre[i] for i in sel] if id_pre is not None else [ids['calib'][i][:a.seq] for i in sel]
-                    x = torch.cat(hx).to(lm.dev)
-                    y = torch.cat(ty).to(lm.dev)
-                    out = lm.run_layer(layer, x, torch.cat(ix).to(lm.dev))
+                    x, y, ix = prep_batch(sel)
+                    out = lm.run_layer(layer, x, ix)
                     num += (out.float() - y.float()).pow(2).sum().item()
                     den += y.float().pow(2).sum().item()
             fp16_eval[0] = False
             return num / max(den, 1e-30)
+
+        # Prefix slices are identical across val and all train epochs: build once, then pin or keep on GPU
+        # according to live free-VRAM headroom (multi-epoch safe).
+        rows = val_rows + train_rows
+        h_src = {i: S.h['calib'][i][:, :a.seq].contiguous() for i in rows}
+        t_src = {i: tgt[i][:, :a.seq].contiguous() for i in rows}
+        id_src = {i: ids['calib'][i][:a.seq].contiguous() for i in rows}
+        cache_bytes = sum(t.numel() * t.element_size() for d in (h_src, t_src, id_src) for t in d.values())
+        cache_on_gpu = vram_ok(cache_bytes)
+        if cache_on_gpu:
+            h_pre = {i: t.to(lm.dev) for i, t in h_src.items()}
+            t_pre = {i: t.to(lm.dev) for i, t in t_src.items()}
+            id_pre = {i: t.to(lm.dev) for i, t in id_src.items()}
+        else:
+            h_pre = {i: t.pin_memory() for i, t in h_src.items()}
+            t_pre = {i: t.pin_memory() for i, t in t_src.items()}
+            id_pre = {i: t.pin_memory() for i, t in id_src.items()}
+        del h_src, t_src, id_src
+        log(f'P5 layer {L}: prefix_cache={"cuda" if cache_on_gpu else "pinned"} {cache_bytes / 2**30:.2f} GiB')
+
+        def prep_batch(sel):
+            if cache_on_gpu:
+                return (torch.cat([h_pre[i] for i in sel]),
+                        torch.cat([t_pre[i] for i in sel]),
+                        torch.cat([id_pre[i] for i in sel]))
+            # pinned host -> device per row, then cat on GPU; same values as CPU cat + blocking copy
+            return (torch.cat([h_pre[i].to(lm.dev, non_blocking=True) for i in sel]),
+                    torch.cat([t_pre[i].to(lm.dev, non_blocking=True) for i in sel]),
+                    torch.cat([id_pre[i].to(lm.dev, non_blocking=True) for i in sel]))
 
         val_before = eval_val()
         for ep in range(a.epochs):
@@ -1249,13 +1291,9 @@ def cmd_polish(a):
             for b in range(0, len(perm), a.bs_train):
                 sel = [train_rows[i] for i in perm[b:b + a.bs_train]]
                 # causal model: a prefix's outputs equal the full run's, so train on a.seq-token prefixes
-                hx = [h_pre[i] for i in sel] if h_pre is not None else [S.h['calib'][i][:, :a.seq] for i in sel]
-                ty = [t_pre[i] for i in sel] if t_pre is not None else [tgt[i][:, :a.seq] for i in sel]
-                ix = [id_pre[i] for i in sel] if id_pre is not None else [ids['calib'][i][:a.seq] for i in sel]
-                x = torch.cat(hx).to(lm.dev)
-                y = torch.cat(ty).to(lm.dev)
+                x, y, ix = prep_batch(sel)
                 bind(r16=False)
-                out = lm.run_layer(layer, x, torch.cat(ix).to(lm.dev))
+                out = lm.run_layer(layer, x, ix)
                 loss = (out.float() - y.float()).pow(2).mean() / y.float().pow(2).mean()
                 opt.zero_grad(set_to_none=True)
                 loss.backward()
@@ -1311,7 +1349,8 @@ def cmd_polish(a):
         ex.__dict__.pop('forward', None)
         del h_pre, t_pre, id_pre
         lm.unload_layer(L)
-        bg.save(f'{S.ckdir}/streams.pt', stream_fn=lambda: S.save(L + 1))
+        stream_snap = {k: list(v) for k, v in S.h.items()}
+        bg.save(f'{S.ckdir}/streams.pt', stream_fn=lambda: S.save(L + 1, stream_snap))
         log(f'P5 layer {L}: val {val_before:.5f} -> {val_after:.5f} ({"KEEP" if keep else "REVERT"}, {time.time() - t0:.0f}s)')
     bg.flush()
     bg.close()
