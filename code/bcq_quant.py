@@ -954,6 +954,33 @@ def cmd_gptq(a):
 # P5 polish: blockwise, trainable scales / codebooks / nf4 levels / norms, codes frozen
 # ======================================================================================
 
+class _Lookup(torch.autograd.Function):
+    """cb[codes] (cb [K, m]) with bincount backward: atomic scatter-add is 45% of polish CUDA time
+    (2M gathers into 16x2 / 16 centroids). bincount is deterministic; grads differ only in fp32 sum order.
+    ponytail: bincount accepts one weight vector, so it loops m columns; add a segmented reduction if m grows."""
+
+    @staticmethod
+    def forward(ctx, cb, codes):
+        ctx.save_for_backward(codes)
+        ctx.cb = cb
+        return cb[codes]
+
+    @staticmethod
+    def backward(ctx, g):
+        (codes,) = ctx.saved_tensors
+        flat, K = codes.reshape(-1), ctx.cb.shape[0]
+        if ctx.cb.dim() == 1:  # nf4b levels: g has codes' shape
+            gc = torch.bincount(flat, weights=g.float().reshape(-1), minlength=K)
+        else:  # pair-VQ codebook [K, m]: one weight vector per centroid component
+            gf = g.float().reshape(-1, ctx.cb.shape[-1])
+            gc = torch.stack([torch.bincount(flat, weights=gf[:, j], minlength=K) for j in range(ctx.cb.shape[-1])], dim=-1)
+        return gc.to(ctx.cb.dtype), None
+
+
+def _lookup(cb, codes):
+    return _Lookup.apply(cb, codes) if torch.is_grad_enabled() else cb[codes]
+
+
 class QT(nn.Module):
     """Differentiable dequantizer for one packed entry: codes [n,R,K or K/2], scales [n,R,ng]."""
 
@@ -981,10 +1008,10 @@ class QT(nn.Module):
         sk = s[..., self.grp]
         if self.codec in C.PV_K:
             cb = self.cb.half().float() if fp16_round else self.cb
-            v = cb[codes].flatten(-2)
+            v = _lookup(cb, codes).flatten(-2)
         elif self.codec == 'nf4b':
             lv = self.lv.half().float() if fp16_round else self.lv
-            v = lv[codes]
+            v = _lookup(lv, codes)
         elif self.codec == 'q6r':
             v = (codes - 32).float()
         else:
