@@ -218,6 +218,7 @@ python code/bcq_pack_flashhead.py --model-dir out/model               # FlashHea
 | `receipts/` | raw evidence: KLD and allocation JSONs, logs from the quant runs, P9 parity/speed |
 | [DECISIONS.md](DECISIONS.md) | plan, settled facts, memory budget, owner decisions |
 | [RESULTS.md](RESULTS.md) | P0–P9 results and the post-P9 build ledger |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | how to change BCQ without breaking packs or inventing numbers |
 
 **Provenance:**
 
@@ -231,7 +232,9 @@ python code/bcq_pack_flashhead.py --model-dir out/model               # FlashHea
 ## Contributing
 
 Issues and pull requests are welcome on
-[GitHub](https://github.com/Trecto34/bcq-quant/issues). For a bug, include the
+[GitHub](https://github.com/Trecto34/bcq-quant/issues). Read
+[CONTRIBUTING.md](CONTRIBUTING.md) first: it covers the checks to run, the
+format-compatibility rules, and what counts as evidence. For a bug, include the
 command you ran and the log. For a new model, say which architecture and which
 base checkpoint. The published packs and their cards are under
 [Trecto on Hugging Face](https://huggingface.co/Trecto).
