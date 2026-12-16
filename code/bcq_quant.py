@@ -14,11 +14,13 @@ sequence live in RAM and are checkpointed after each layer, so a driver freeze c
 Everything model-specific sits in RECIPE (name patterns -> codec, rotation) and in the HF modeling code.
 """
 import argparse
+import concurrent.futures
 import json
 import math
 import os
 import re
 import sys
+import threading
 import time
 import zlib
 
@@ -138,6 +140,7 @@ class LM:
         torch.set_default_dtype(torch.float32)
         self.map = json.load(open(f'{src}/model.safetensors.index.json'))['weight_map']
         self.files = {}
+        self._lock = threading.Lock()
         self.n_layers = self.cfg.num_hidden_layers
         self.eos = self.cfg.eos_token_id if isinstance(self.cfg.eos_token_id, int) else self.cfg.eos_token_id[0]
         # small resident pieces
@@ -148,9 +151,11 @@ class LM:
 
     def get(self, name, device):
         f = self.map[name]
-        if f not in self.files:
-            self.files[f] = self.safe_open(f'{self.src}/{f}', 'pt', device='cpu')
-        return self.files[f].get_tensor(name).to(device)
+        with self._lock:  # prefetch thread and main thread may touch the same shard handle
+            if f not in self.files:
+                self.files[f] = self.safe_open(f'{self.src}/{f}', 'pt', device='cpu')
+            t = self.files[f].get_tensor(name)
+        return t.to(device)
 
     def mmap(self, name):
         """numpy memmap (uint16 = bf16 bits) of one tensor in its safetensors file."""
@@ -197,6 +202,23 @@ class LM:
                     m._buffers[b] = v.to(self.dev)
         left = [n for n, p in mod.named_parameters() if p.device.type == 'meta']
         assert not left, f'parameters missing from the checkpoint: {left[:5]}'
+
+    def save_layer_cpu(self, i):
+        """CPU host copies of layer i's checkpoint tensors, in a form install_layer() can upload."""
+        names = [k for k in self.map if k.startswith(f'{PFX}layers.{i}.')
+                 and not re.search(r'\.shard_\d+\.weight$', k)]
+        out = {}
+        for n in names:
+            t = self.get(n, 'cpu')
+            out[n] = t.to(DT) if t.is_floating_point() else t
+        return out
+
+    def install_layer(self, i, host):
+        """Build layer i from prefetched CPU tensors (same result as load_layer, without the blocking read/cast)."""
+        layer = self.model.layers[i]
+        prefix = f'{PFX}layers.{i}.'
+        self._load_module(layer, prefix, overrides={k[len(prefix):]: v for k, v in host.items()})
+        return layer
 
     def load_layer(self, i, overrides=None):
         layer = self.model.layers[i]
@@ -374,6 +396,46 @@ class Streams:
         tmp = f'{self.ckdir}/streams.tmp'
         torch.save({'h': self.h, 'next': next_layer}, tmp)
         os.replace(tmp, f'{self.ckdir}/streams.pt')
+
+
+class Bg:
+    """One background worker for crash-safe file writes and next-layer CPU prefetch.
+
+    Saves are written to <path>.tmp and atomically renamed, so a crash leaves the old file (or nothing)
+    and never a half-written checkpoint. The writer is serialized; a failed save is re-raised on the
+    next wait()/submit(), before any later checkpoint or final summary is trusted.
+    ponytail: only the save and the host read/cast run off-thread; CUDA calls stay on the main thread."""
+
+    def __init__(self):
+        self._pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        self._last = None
+
+    def _write(self, path, obj=None, stream_fn=None):
+        if stream_fn is not None:
+            stream_fn()
+        else:
+            tmp = f'{path}.tmp'
+            torch.save(obj, tmp)
+            os.replace(tmp, path)
+
+    def save(self, path, obj=None, stream_fn=None):
+        if self._last is not None:
+            self._last.result()
+        self._last = self._pool.submit(self._write, path, obj, stream_fn)
+
+    def load(self, fn):
+        if self._last is None:
+            return self._pool.submit(fn)
+        last = self._last
+        return self._pool.submit(lambda: (last.result(), fn())[1])
+
+    def flush(self):
+        if self._last is not None:
+            self._last.result()
+            self._last = None
+
+    def close(self):
+        self._pool.shutdown(wait=True)
 
 
 def batches(lst, bs):
@@ -780,9 +842,14 @@ def cmd_gptq(a):
     E, Hd, I = lm.cfg.num_experts, lm.cfg.hidden_size, lm.cfg.moe_intermediate_size
     eye_dn = torch.eye(I, device=lm.dev)
     lo, hi = (int(x) for x in a.layers.split(':')) if a.layers else (0, lm.n_layers)
-    for L in range(max(S.next, lo), min(hi, lm.n_layers)):
+    lo, hi = max(S.next, lo), min(hi, lm.n_layers)
+    bg = Bg()
+    nxt = bg.load(lambda: lm.save_layer_cpu(lo)) if lo < hi else None
+    for L in range(lo, hi):
         t0 = time.time()
-        layer = lm.load_layer(L)
+        layer = lm.install_layer(L, nxt.result()) if nxt is not None else lm.load_layer(L)
+        if L + 1 < hi:
+            nxt = bg.load(lambda L=L: lm.save_layer_cpu(L + 1))
         tens = layer_tensors(layer)
         al = alloc[str(L)]
         packed = {}
@@ -937,10 +1004,12 @@ def cmd_gptq(a):
                      f' shift/W {GPTAQ["shift"] / max(GPTAQ["w"], 1e-30):.5f}')
             del so, to
         GPTAQ['shift'] = GPTAQ['w'] = 0.0
-        torch.save(packed, f'{outdir}/layer{L:02d}.pt')
+        bg.save(f'{outdir}/layer{L:02d}.pt', packed)
         lm.unload_layer(L)
-        S.save(L + 1)
+        bg.save(f'{S.ckdir}/streams.pt', stream_fn=lambda: S.save(L + 1))
         log(f'P4 {tag} layer {L}: {time.time() - t0:.0f}s{extra}')
+    bg.flush()
+    bg.close()
     # head: q8r RTN
     with torch.no_grad():
         Hq, pk = q8_head(lm)
@@ -1038,15 +1107,27 @@ def cmd_polish(a):
     train_rows = [i for i in range(n_calib) if i not in val_set][:a.rows]
     kept = 0
     lo, hi = (int(x) for x in a.layers.split(':')) if a.layers else (0, lm.n_layers)
-    for L in range(max(S.next, lo), min(hi, lm.n_layers)):
+    lo, hi = max(S.next, lo), min(hi, lm.n_layers)
+    bg = Bg()
+    nxt = bg.load(lambda: lm.save_layer_cpu(lo)) if lo < hi else None
+    for L in range(lo, hi):
         t0 = time.time()
-        layer = lm.load_layer(L)
+        layer = lm.install_layer(L, nxt.result()) if nxt is not None else lm.load_layer(L)
+        if L + 1 < hi:
+            nxt = bg.load(lambda L=L: lm.save_layer_cpu(L + 1))
         with torch.no_grad():
             tgt = advance(lm, layer, S, 'teacher', ids['calib'], a.bs)   # teacher stream moves on unquantized
+        # causal prefix pieces are identical across val (x2) and every train epoch: pre-slice once
+        # ponytail: only for <=1 epoch; multi-epoch runs re-slice per epoch to keep the cache bounded (a.seq * rows)
+        h_pre = t_pre = id_pre = None
+        if a.epochs <= 1:
+            h_pre = {i: S.h['calib'][i][:, :a.seq].contiguous() for i in val_rows + train_rows}
+            t_pre = {i: tgt[i][:, :a.seq].contiguous() for i in val_rows + train_rows}
+            id_pre = {i: ids['calib'][i][:a.seq].contiguous() for i in val_rows + train_rows}
         for proj in ('gate_up_proj', 'down_proj'):  # experts run from QT below; free the 3 GiB fp32 originals
             layer.mlp.experts._parameters[proj] = None
         torch.cuda.empty_cache()
-        pk = torch.load(f'{qdir}/layer{L:02d}.pt', map_location='cpu')
+        pk = bg.load(lambda L=L: torch.load(f'{qdir}/layer{L:02d}.pt', map_location='cpu')).result()
         tens = layer_tensors(layer)
         cb_params, mods = [], nn.ModuleDict()
         cbs = {}
@@ -1137,9 +1218,12 @@ def cmd_polish(a):
                 bind(r16=True)
                 for b in range(0, len(val_rows), a.bs):
                     sel = val_rows[b:b + a.bs]
-                    x = torch.cat([S.h['calib'][i][:, :a.seq] for i in sel]).to(lm.dev)
-                    y = torch.cat([tgt[i][:, :a.seq] for i in sel]).to(lm.dev)
-                    out = lm.run_layer(layer, x, ids['calib'][sel][:, :a.seq].to(lm.dev))
+                    hx = [h_pre[i] for i in sel] if h_pre is not None else [S.h['calib'][i][:, :a.seq] for i in sel]
+                    ty = [t_pre[i] for i in sel] if t_pre is not None else [tgt[i][:, :a.seq] for i in sel]
+                    ix = [id_pre[i] for i in sel] if id_pre is not None else [ids['calib'][i][:a.seq] for i in sel]
+                    x = torch.cat(hx).to(lm.dev)
+                    y = torch.cat(ty).to(lm.dev)
+                    out = lm.run_layer(layer, x, torch.cat(ix).to(lm.dev))
                     num += (out.float() - y.float()).pow(2).sum().item()
                     den += y.float().pow(2).sum().item()
             fp16_eval[0] = False
@@ -1152,10 +1236,13 @@ def cmd_polish(a):
             for b in range(0, len(perm), a.bs_train):
                 sel = [train_rows[i] for i in perm[b:b + a.bs_train]]
                 # causal model: a prefix's outputs equal the full run's, so train on a.seq-token prefixes
-                x = torch.cat([S.h['calib'][i][:, :a.seq] for i in sel]).to(lm.dev)
-                y = torch.cat([tgt[i][:, :a.seq] for i in sel]).to(lm.dev)
+                hx = [h_pre[i] for i in sel] if h_pre is not None else [S.h['calib'][i][:, :a.seq] for i in sel]
+                ty = [t_pre[i] for i in sel] if t_pre is not None else [tgt[i][:, :a.seq] for i in sel]
+                ix = [id_pre[i] for i in sel] if id_pre is not None else [ids['calib'][i][:a.seq] for i in sel]
+                x = torch.cat(hx).to(lm.dev)
+                y = torch.cat(ty).to(lm.dev)
                 bind(r16=False)
-                out = lm.run_layer(layer, x, ids['calib'][sel][:, :a.seq].to(lm.dev))
+                out = lm.run_layer(layer, x, torch.cat(ix).to(lm.dev))
                 loss = (out.float() - y.float()).pow(2).mean() / y.float().pow(2).mean()
                 opt.zero_grad(set_to_none=True)
                 loss.backward()
@@ -1207,11 +1294,14 @@ def cmd_polish(a):
                     d['levels'] = q.lv.detach().half().cpu()
                 newpk[k] = d
             newpk['norms'] = {n: p.detach().cpu() for n, p in layer.named_parameters() if p.dim() == 1 and 'norm' in n}
-            torch.save(newpk, f'{outdir}/layer{L:02d}.pt')
+            bg.save(f'{outdir}/layer{L:02d}.pt', newpk)
         ex.__dict__.pop('forward', None)
+        del h_pre, t_pre, id_pre
         lm.unload_layer(L)
-        S.save(L + 1)
+        bg.save(f'{S.ckdir}/streams.pt', stream_fn=lambda: S.save(L + 1))
         log(f'P5 layer {L}: val {val_before:.5f} -> {val_after:.5f} ({"KEEP" if keep else "REVERT"}, {time.time() - t0:.0f}s)')
+    bg.flush()
+    bg.close()
     if os.path.exists(f'{qdir}/head.pt'):
         import shutil
         shutil.copy2(f'{qdir}/head.pt', f'{outdir}/head.pt')
