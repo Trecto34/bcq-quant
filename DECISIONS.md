@@ -1,6 +1,6 @@
-# BCQ — a BC-250-native weight format for Qwen4-35B-A3B
+# BCQ — a BC-250-native weight format for Qwen4-35B-A3B and Inkling-2-Mini
 
-**Status:** P0–P8 complete (2026-12-07, `tests/bcq_bench/RESULTS.md`, model card at `/home/server/bcq-models/qwen4-35b-bcq-short-v3/README.md`).
+**Status:** P0–P9 complete (2026-12-07, `tests/bcq_bench/RESULTS.md`). Model cards for every published pack are linked from [README.md](README.md#models); the reference card is [Trecto/Qwen4-35B-A3B-BCQ](https://huggingface.co/Trecto/Qwen4-35B-A3B-BCQ).
 - v3 pipeline (`bcq/recipes/qwen4_moe.json`: `q8r` attn/shared/HC/router, `q6r` GDN, WHT-32 on BOTH `gate_up` and `down`, adaptive per-expert GPTQ damping, P2-weighted normalized P3 allocation) runs P4 in **~23 min** on the local RTX 3080.
 - `allocshort_v2-v3` (`2.67 bpw` experts, ~11.97 GiB GPU weights + 10.13 GiB host-mmap `ple_ngram.bin` → fits **192K ctx** with default Q8/Q4 KV on BC-250): **non-chat KLD 0.118** (reasoning `0.055`, docs `0.066`, code `0.075`, top1 `0.892`).
 - `alloc500k_v2-v3` + P5 polish (`2.27 bpw` experts, ~10.2 GiB weights → full **500K ctx**): **non-chat KLD 0.176** (code `0.097`, reasoning `0.107`, docs `0.111`, top1 `0.867`; 40/40 polish layers kept).
@@ -12,6 +12,13 @@
   - **Speed (NVMe `p36-bench`):** 2K `674.4 / 93.4 t/s` vs `627.9 / 87.6 t/s` (**+6.7% dec**); 8K `646.8 / 95.3 t/s` vs `679.5 / 85.5 t/s` (**+11.4% dec**); 32K QSA `586.5 / 78.6 t/s` vs `594.2 / 79.4 t/s`.
   - **Long-Context QSA:** **41K needle PASS** (`630.9 t/s` pref, `85.4 t/s` dec); **123K needle PASS** (`560.6 t/s` pref, `71.5 t/s` dec, `13.55 GiB` UMA, 0 OOM); **192K allocation PASS** (`-c 196608`, `14.13 GiB` UMA, `88.8 t/s`, 0 OOM). Next: **P9 (Qwen4 BCQ MTP)**.
 - **P9 PASS (opt-in, short & long context):** BCQ MTP (`mtp.safetensors`) + BCQ-native FlashHead draft head + split-K QSA verify + kv-only MTP fill + device-side `tensor_zero`. `--mtp-draft 5 --mtp-margin 1.0` decodes **142.7 / 134.8 t/s** short-ctx (code / prose, +45% / +34% vs 98.1 / 100.4 base) and **117.2 t/s** at 24K needle (**+28.2%** vs 91.5 base, **+47.2%** vs pre-split-K 79.6; 7/7 PASS). 4K MTP prefill GPU overhead is +2.2% (+125 ms; wall -4.6% at 4K, -7.8% at 24K). Non-MTP logits bit-identical; GGUF Sage-A1.5, Axion-35B & Ekbasis-27B bit-identical. Open: pre-existing QSA top-k nondeterminism above 2K (`qsa_topk.comp` atomic compaction). Details `tests/bcq_bench/RESULTS.md` P9.
+- **After v3 (2026-12-10 → 12-16, details in [RESULTS.md](RESULTS.md) and the model cards):**
+  - **u8 expert scales (V5-2A)** adopted in v2.0: `scale_g = q_g · s_row` with `q_g` u8 and one f16 super-scale per output row; 180.0 MiB reclaimed into weights. Dead rows store `s_row = 0`.
+  - **`pv3`** (3.125 bpw, 64-entry pair-VQ) added between `pv25` and `nf4b`.
+  - **Frequency-bucketed `lm_head`** adopted in v3.0: hot rows `q8r`, cold rows `nf4b`, 99.5% of the mass at 8 bits. −171 MiB, +4.5% decode / +7.7% MTP at 2K, eval6 KL unchanged (0.0655), 7-language KL vs the full head 0.0021.
+  - **Fine-tune packs** quantized through `code/merge_lora.py` (LoRA merged into Qwen4 BF16, scale fitted): Swift, ThinkingCap, Fable-5, Unbound, abliterated.
+  - **Inkling-2-Mini** looped-MoE pipeline added (`code/bcq_inkling2.py`, `arch: inkling2_loop`): 11.63 GiB, held-out top-64 KLD 0.02832, top-1 95.92%.
+  - XCOAL packing uses `LPR = gcd(32, K // WPL)` so non-power-of-two K dimensions (2304, 1152) pack cleanly.
 
 BCQ is a new container + codec set, in the spirit of LAMQ (LookAtMyQuant) but
 designed around the BC-250 (RADV GFX1013, 40 CUs) instead of Apple/CUDA. It is
@@ -80,12 +87,15 @@ per-chunk selection union is measured to be small (§6 P0.4).
 | `q6r` | sensitive trunk (decided by sensitivity scan) | ~6.5 | shift/mask + magic bias |
 | `q4h` | trunk, hot experts | 4.25 (g128, f16 scale+min) | `(w & 0x000f000f) \| 0x64006400`, sub 1024, fma |
 | `nf4b` | **chosen over `q4h` in P0.3** (-20% error, -5% speed) | 4.125 | 16-entry f16 table in one VGPR, one shuffle per weight |
+| `pv3` | warm-hot experts (added post-P9) | 3.125 | 2D pair-VQ: 64-entry `f16vec2` codebook, same decode as `pv25` with one more index plane |
 | `pv25` | warm experts | 2.625 | 2D pair-VQ: 32-entry `f16vec2` codebook across wave32 lanes, one `ds_bpermute_b32` → 2 weights |
 | `pv2` | cold experts | 2.125 | same, 16-entry codebook |
 | ~~`e8g`~~ | dropped in P0.2 | ~2.06-2.56 | IQ2-style 8D grid ran at 40% / 15% of peak |
 
 `pv*` vs `e8g` is decided in P0 on both bandwidth and quantization error, not
-assumed. No bit-planes, no LDS LUT in the inner loop.
+assumed. No bit-planes, no LDS LUT in the inner loop. Since v2.0 the expert group
+scales can be `u8` (V5-2A): one `u8` per 128-weight group plus one f16 super-scale
+per output row, `scale_g = q_g · s_row`.
 
 ### 4.2 Rotation
 

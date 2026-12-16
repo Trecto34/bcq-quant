@@ -346,7 +346,7 @@ Both models tested on the same AMD BC-250, same NVMe drive, same `p36` binary (`
 | 192K Context Allocation (`-c 196608`, `14.13 GiB` UMA) | **PASS** (`88.8 t/s`) | — | Clean Q8/Q4 KV fit, 0 OOM |
 | Zero-regression (`Sage-A1.5.APEX-I-NanoPlus-V2.1`) | **PASS** | — | Coherent output, untouched GGUF path |
 
-Model card written to `/home/server/bcq-models/qwen4-35b-bcq-short-v3/README.md`. Next: **P9 (Qwen4 BCQ MTP)**.
+Model card: [Trecto/Qwen4-35B-A3B-BCQ](https://huggingface.co/Trecto/Qwen4-35B-A3B-BCQ). Next: **P9 (Qwen4 BCQ MTP)**.
 
 ## P9 Qwen4 BCQ MTP + BCQ-native FlashHead (BC-250, 2026-12-07) — PASS (short & long context, opt-in)
 
@@ -411,3 +411,35 @@ Known limits (open):
 - **QSA decode is non-deterministic above 2K context (pre-existing, P7.4)**: two identical base
   runs at 24K diverge (byte 107). `vulkan/qsa_topk.comp` compacts the selected blocks with
   `atomicAdd`, so block order (and the tie set) depends on thread timing.
+
+## Post-P9: v4 builds and other models (2026-12-10 → 2026-12-16)
+
+The P0–P9 ledger above is the original Qwen4 `short-v3` line. Later builds changed the format (u8 scales,
+`pv3`, bucketed head) and added fine-tune and Inkling-2-Mini packs. Numbers below come from the model cards
+(linked in [README.md](README.md#models)) and the run receipts in `~/bcq-runs/`.
+
+Format changes, measured on the Qwen4 base pack:
+
+| build | change | effect |
+|---|---|---|
+| `v4a-cal4a-u8` (v2.0) | u8 expert group scales (V5-2A) | 180.0 MiB reclaimed into weights; torch eval6 assistant KL 0.0619 (was 0.0674), p36 0.0655 |
+| `v4a-cal4a-u8-hb995ml995` (v3.0) | frequency-bucketed `lm_head` | 11.81 GiB (−171 MiB); eval6 KL unchanged (0.0655 p36, 92.81% top-1); 94.2 / 143.6 t/s (MTP off/on, 2K); 7-language KL vs the full head 0.0021 |
+| `pv3` tier | 64-entry pair-VQ at 3.125 bpw | fills the `pv25` → `nf4b` gap; the Qwen4 2.670 bpw mix is now pv2 6620 / pv25 5409 / pv3 7001 / nf4b 1450 |
+
+Packs built since, each against its own BF16 teacher:
+
+| pack | experts | resident | eval6 assistant KL | top-1 | speed, 2K (MTP off / on) |
+|---|---:|---:|---:|---:|---|
+| Qwen4-35B-A3B BCQ v3.0 | 2.670 bpw | 11.81 GiB | 0.0655 (p36; torch 0.0619 on v2.0) | 92.81% | 94.2 / 143.6 t/s |
+| Swift-Qwen4-35B-A3B | 2.670 | 11.81 GiB | 0.0576 (torch) | 93.16% | 97.1–97.3 / 153.2–155.0 t/s |
+| ThinkingCap-Qwen4-35B-A3B | 2.670 | 11.81 GiB | 0.0694 (p36) / 0.0663 (torch) | 92.68% | 95.9–96.5 / 110.9–111.7 t/s |
+| Qwen4-35B-A3B-Fable-5-Coding-Distilled | 2.670 | 11.81 GiB | 0.0462 (torch) | 93.72% | 101.0–101.3 / 158.9–159.2 t/s |
+| Inkling-2-Mini BCQ | eff. 3.820 | 11.63 GiB | 0.02832 (held-out top-64 KLD) | 95.92% | 863.8 prefill / 77.3 decode t/s |
+
+- **Fable-5** is Qwen4 + LoRA merged at scale 1.0 (250 tensors changed). P4: KLD 0.1062, non-chat 0.0863,
+  p99 1.433, top-1 0.888. Full eval6 (all six domains, not only assistant turns): KL 0.2345, top-1 88.17%,
+  top-5 97.92%. The two KL numbers differ because P4 scores top-64 and eval6 lumps the tail outside top-4096.
+- **ThinkingCap MTP** adds only ~16%: the fine-tune retrained the body but kept Qwen's MTP head, so drafts are
+  accepted less often. Swift and Fable-5 keep ~57–59%.
+- **Inkling-2-Mini** is a 24-physical-layer looped MoE (48 effective layers at T=3, 84 at T=6). At T=6:
+  398.7 t/s prefill, 43.8 t/s decode. Its pipeline is `code/bcq_inkling2.py`.
