@@ -128,6 +128,9 @@ class LM:
         from accelerate import init_empty_weights
         from safetensors import safe_open
         from transformers import AutoConfig
+        if os.environ.get('BCQ_REF_KERNELS') == '1':  # pin the pre-install reference math for artifact parity
+            sys.modules.setdefault('causal_conv1d', None)
+            sys.modules.setdefault('fla', None)
         from transformers.models.qwen4_moe import modeling_qwen4_moe as M
         self.M, self.safe_open = M, safe_open
         self.src, self.dev = src, dev
@@ -418,16 +421,22 @@ class Bg:
             torch.save(obj, tmp)
             os.replace(tmp, path)
 
+    def _chain(self, fn):
+        prev = self._last
+
+        def run():
+            if prev is not None:
+                prev.result()
+            return fn()
+
+        return self._pool.submit(run)
+
     def save(self, path, obj=None, stream_fn=None):
-        if self._last is not None:
-            self._last.result()
-        self._last = self._pool.submit(self._write, path, obj, stream_fn)
+        # queue on the single worker: never blocks the caller, preserves order, propagates earlier failures
+        self._last = self._chain(lambda: self._write(path, obj, stream_fn))
 
     def load(self, fn):
-        if self._last is None:
-            return self._pool.submit(fn)
-        last = self._last
-        return self._pool.submit(lambda: (last.result(), fn())[1])
+        return self._chain(fn)
 
     def flush(self):
         if self._last is not None:
@@ -435,6 +444,7 @@ class Bg:
             self._last = None
 
     def close(self):
+        self.flush()
         self._pool.shutdown(wait=True)
 
 
@@ -1010,6 +1020,9 @@ def cmd_gptq(a):
         log(f'P4 {tag} layer {L}: {time.time() - t0:.0f}s{extra}')
     bg.flush()
     bg.close()
+    if a.skip_eval:
+        log(f'P4 {tag}: skipped head + final_eval')
+        return
     # head: q8r RTN
     with torch.no_grad():
         Hq, pk = q8_head(lm)
@@ -1302,6 +1315,9 @@ def cmd_polish(a):
         log(f'P5 layer {L}: val {val_before:.5f} -> {val_after:.5f} ({"KEEP" if keep else "REVERT"}, {time.time() - t0:.0f}s)')
     bg.flush()
     bg.close()
+    if a.skip_eval:
+        log(f'P5 {a.tag} {a.qdir or a.alloc}: skipped head + final_eval (kept {kept}/{lm.n_layers})')
+        return
     if os.path.exists(f'{qdir}/head.pt'):
         import shutil
         shutil.copy2(f'{qdir}/head.pt', f'{outdir}/head.pt')
@@ -1818,6 +1834,7 @@ def main():
                    help='pair-VQ codebook: gauss = shared analytic N(0,1) (baseline), fit = one Lloyd-Max codebook '
                         'per (layer, projection) fitted on its rotated weights (V5-2B)')
     s.add_argument('--layers', default=None, help='A:B layer range (smoke test); default all layers')
+    s.add_argument('--skip-eval', action='store_true', help='skip q8_head + final_eval at the end (tuning runs)')
     s = sp.add_parser('polish')
     s.add_argument('--alloc', default='alloc500k')
     s.add_argument('--qdir', default=None, help='input q_<qdir> suffix if different from --alloc')
@@ -1830,6 +1847,7 @@ def main():
     s.add_argument('--epochs', type=int, default=2)
     s.add_argument('--lr', type=float, default=1e-3)
     s.add_argument('--layers', default=None, help='A:B layer range (smoke test); default all layers')
+    s.add_argument('--skip-eval', action='store_true', help='skip q8_head + final_eval at the end (tuning runs)')
     s = sp.add_parser('flip')
     s.add_argument('--qdir', required=True, help='P4 output q_<qdir> to refine')
     s.add_argument('--proj', default='down')
