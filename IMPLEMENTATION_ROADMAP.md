@@ -149,3 +149,21 @@ layer time and KLD match the `p4_l1` baseline.
   `ref_top64.pt` and re-run one P2 sense check; do not reuse pre-install ref logits.
 - `--skip-eval` (or `--eval`) flag gating `q8_head` + `final_eval` in `cmd_gptq` and `cmd_polish` for
   tuning runs.
+
+---
+
+## Phase 5 — End-to-end results (Phase 0 -> Phase 4)
+
+Full table, parity notes and Phase 4 kernel caveats: `~/bcq/perf/phase5/summary.md`.
+
+- Commits: Phase 1 `ca1f39f`, Phase 2 `cd8116b`, Phase 3 `113c37c`, Phase 4 `9df065f`.
+- P4 layer: 60-61 s (Phase 0) -> 42 s (Phase 2) -> 39-41 s (Phase 3); peak 5.81 GiB unchanged.
+  `Memcpy DtoH` in chunk-0 window: 2.138 s -> 50.3 ms; copies group 4911 ms -> 727 ms.
+- P5 layer: 61 s (Phase 0) -> 30 s (Phase 1) -> 25 s (Phase 3); peak 4.63 -> 4.57 GiB.
+- Final reference-kernel parity check (`BCQ_REF_KERNELS=1`, `--layers 0:1 --skip-eval`):
+  P4 layer00 bit-identical vs `p4_baseline_layer00.pt` (200/200 tensors, 42 s);
+  P5 layer00 allclose vs `phase1base` (max diff 1.5e-5, val 0.00144 -> 0.00136 KEEP, 27 s).
+- Phase 4 installed `flash-linear-attention 0.6.1` + custom sm_86 `causal-conv1d 1.7.0`; default fast
+  kernels remove fallback warnings but change GPTQ outputs via reduction order and pay first-run Triton
+  JIT compile; `BCQ_REF_KERNELS=1` pins reference kernels for bit-exact parity. `--skip-eval` skips
+  `q8_head` + `final_eval` on tuning runs; default final evaluation behavior unchanged.
