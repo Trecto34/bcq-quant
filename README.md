@@ -1,13 +1,67 @@
 # BCQ: a quant format built for the AMD BC-250
 
-BCQ is a mixed-codec weight format for the AMD BC-250 (gfx1013, 16 GB shared
-GDDR6). It runs on the [PreonStar](https://github.com/Trecto34/PreonStar)
-Vulkan engine. This repo holds the quantizer, the design decisions and the raw
-receipts behind every number below.
+![BCQ: the BC-250-native weight format](docs/banner.svg)
 
-It is **not a GGUF**, and nothing but PreonStar loads it. Packs exist for
-**Qwen4-35B-A3B** and its fine-tunes, and for **Inkling-2-Mini**; the Qwen4 base
-pack is 11.81 GiB on the GPU, 94 t/s decode (144 t/s with MTP) on one BC-250.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Runtime: PreonStar](https://img.shields.io/badge/runtime-PreonStar-orange.svg)](https://github.com/Trecto34/PreonStar)
+[![Models: Hugging Face](https://img.shields.io/badge/models-Hugging%20Face-yellow.svg)](https://huggingface.co/Trecto)
+[![Format: BCQ v3](https://img.shields.io/badge/format-BCQ%20v3-green.svg)](RESULTS.md)
+
+**Not a GGUF.** BCQ is a mixed-codec weight format for the AMD BC-250
+(gfx1013, 16 GB shared GDDR6), and [PreonStar](https://github.com/Trecto34/PreonStar)
+is the only engine that loads it. Built for developers who want 35B-class
+quality on one small board: a 35B-A3B MoE runs in 11.81 GiB at 94 t/s decode,
+144 t/s with MTP.
+
+<details>
+<summary>Table of contents</summary>
+
+- [Why BCQ](#why-bcq)
+- [Quick start](#quick-start)
+- [Models](#models)
+- [What's in a BCQ model](#whats-in-a-bcq-model)
+- [Results: Qwen4-35B-A3B](#results-qwen4-35b-a3b)
+- [Limits](#limits)
+- [Quantize a model yourself](#quantize-a-model-yourself)
+- [Repository map](#repository-map)
+- [Contributing](#contributing)
+- [License](#license)
+
+</details>
+
+## Why BCQ
+
+The BC-250 gives you 14.84 GiB of unified memory, RDNA2 without int8 dot
+products or matrix cores, and a decode step bound by weight bandwidth rather
+than math. That is a hard place to put a 35B MoE, and uniform 4-bit wastes most
+of it: the router sends each token to a handful of experts.
+
+BCQ spends bits where they lower KL divergence: each MoE expert gets a codec
+from a ladder (`q8r` → `q6r` → `nf4b` → `pv3` → `pv25` → `pv2`), chosen by a
+knapsack over measured routing mass and sensitivity, while the trunk layers
+that hurt most when quantized stay at high precision. The container is laid out
+for the BC-250's packed-FP16 path (XCOAL, `f16vec2` decode) instead of a generic
+GPU. The short build lands at 11.81 GiB with non-chat KLD 0.118; the 500K build
+fits a full 500K context in ~10.2 GiB at 2.27 bpw.
+
+## Quick start
+
+You don't need this repo to run a model. Get the engine and the weights (this
+example uses the base Qwen4 pack; any pack in [Models](#models) runs the same
+way):
+
+```sh
+git clone https://github.com/Trecto34/PreonStar.git && cd PreonStar && make
+hf download Trecto/Qwen4-35B-A3B-BCQ --local-dir models/Qwen4-35B-A3B-BCQ
+./p36-server --vulkan -m models/Qwen4-35B-A3B-BCQ \
+  --ctx 65536 --mtp-draft 5 --mtp-margin 1.0 --port 8000
+```
+
+Board setup (Mesa/RADV, governor, UMA split) is in PreonStar's
+[`docs/hardware/bc250.md`](https://github.com/Trecto34/PreonStar/blob/main/docs/hardware/bc250.md).
+The Qwen4 v3.0 packs need PreonStar tag `bcq-v3.0` (`4882b3d`) or newer; older
+binaries refuse the bucketed head instead of running it wrongly. The
+Inkling-2-Mini pack needs `022569d` or newer.
 
 ## Models
 
@@ -23,20 +77,7 @@ Published BCQ packs, all runnable in PreonStar:
 | [Qwen4-35B-A3B-Fable-5-Coding-Distilled-BCQ](https://huggingface.co/Trecto/Qwen4-35B-A3B-Fable-5-Coding-Distilled-BCQ) | banyohavlusu23/Qwen4-35B-A3B-Fable-5-Coding-Distilled-GGUF |
 | [Inkling-2-Mini-BCQ](https://huggingface.co/Trecto/Inkling-2-Mini-BCQ) | thinkingmachines/Inkling-2-Mini + Adaptive-Harmonic sidecar |
 
-## Run the pre-quantized model
-
-You don't need this repo for that. Get the engine and the weights (this example uses the base Qwen4 pack; any pack above runs the same way):
-
-```sh
-git clone https://github.com/Trecto34/PreonStar.git && cd PreonStar && make
-hf download Trecto/Qwen4-35B-A3B-BCQ --local-dir models/Qwen4-35B-A3B-BCQ
-./p36-server --vulkan -m models/Qwen4-35B-A3B-BCQ \
-  --ctx 65536 --mtp-draft 5 --mtp-margin 1.0 --port 8000
-```
-
-Board setup (Mesa/RADV, governor, UMA split) is in PreonStar's
-[`docs/hardware/bc250.md`](https://github.com/Trecto34/PreonStar/blob/main/docs/hardware/bc250.md).
-The Qwen4 v3.0 packs need PreonStar tag `bcq-v3.0` (`4882b3d`) or newer; older binaries refuse the bucketed head instead of running it wrongly. The Inkling-2-Mini pack needs `022569d` or newer.
+Each pack's card has its own quality and speed tables.
 
 ## What's in a BCQ model
 
@@ -131,7 +172,9 @@ $P stats                                   # P1: routing heat per expert
 $P sense --bs 2                            # P2: sensitivity per tensor class
 $P alloc --bpw 2.67 --name allocshort_v2   # P3: knapsack -> codec per expert
 $P gptq --alloc allocshort_v2 --bs 2       # P4: GPTQ -> ~/bcq/work/q_allocshort_v2
+```
 
+```sh
 python code/bcq_pack.py --src ~/bcq/src --qdir ~/bcq/work/q_allocshort_v2 \
   --stats ~/bcq/work/stats --out out/model --pack-ple q4   # P6: pack
 python code/bcq_decode.py verify-pack --bcq out/model --qdir ~/bcq/work/q_allocshort_v2
@@ -184,6 +227,14 @@ python code/bcq_pack_flashhead.py --model-dir out/model               # FlashHea
 - **Origin of the code:** it came from PreonStar `feat/bcq` @ `51649f8`. The
   copy that ran for the receipts differs in one line: there, `bcq_codecs.NF4`
   was not rounded to f16.
+
+## Contributing
+
+Issues and pull requests are welcome on
+[GitHub](https://github.com/Trecto34/bcq-quant/issues). For a bug, include the
+command you ran and the log. For a new model, say which architecture and which
+base checkpoint. The published packs and their cards are under
+[Trecto on Hugging Face](https://huggingface.co/Trecto).
 
 ## License
 
