@@ -180,3 +180,17 @@ save races.
    41-42 s layer.
 - P5 same flags: allclose vs Phase 1 baseline (max diff 3.05e-5 CUDA / 1.53e-5 pinned), val
   `0.00144 -> 0.00136 KEEP`; peak 4.57 GiB, 25-27 s layer.
+
+## Hardware requirements (measured Phase 0–6)
+
+Single-layer execution on `perf/quant-speedup`, Qwen4-35B-A3B:
+
+| resource | hard floor (tight / pinned fallback) | recommended (full GPU cache + overlap) | what breaks below floor |
+|---|---|---|---|
+| GPU VRAM | 8 GB (headless / light desktop), `BCQ_VRAM_MARGIN_GIB` ~1.0–1.5 | 10–12 GB+ (RTX 3080 10 GB used) | P4 peaks 5.81 GiB (`mlp_cache=pinned`) / 6.93 GiB (`mlp_cache=cuda`, 1.11 GiB); P5 4.57–4.63 GiB (`prefix_cache=cuda` 0.50 GiB); < 8 GB risks CUDA OOM without changing `--hchunk`/`--bs` |
+| System RAM | 24 GB (+ NVMe swap/zram) | 32 GB+ | startup RSS ~5.8 GB + residual streams (`S.h`) + CPU `Wall`/prefetch (~2–3 GB) + one async save + pinned buffers (~1.1–1.6 GB locked) cause `systemd-oomd` / swap thrash on 16 GB |
+
+A 6 GB card is edge-only: P5 fits (~4.6 GiB), P4 (~5.81 GiB before
+display/CUDA context) likely OOMs unless `--hchunk`/`--bs` are changed (which
+changes GPTQ results). On an 8 GB card, `vram_ok()` keeps P4 in pinned mode
+(~5.81 GiB peak) instead of pushing past 8 GB.

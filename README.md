@@ -151,8 +151,28 @@ fine-tune / Inkling-2-Mini packs: [RESULTS.md](RESULTS.md).
 
 **You need:**
 
-- An NVIDIA GPU with ≥ 10 GB (an RTX 3080 10 GB was used) and 32 GB of RAM.
-  The quantizer works one layer at a time.
+- **GPU (minimum/recommended):** 8 GB VRAM minimum with `BCQ_VRAM_MARGIN_GIB`
+  set conservatively (~1.0–1.5 GiB) so GPU-resident caches fall back to pinned
+  host RAM; 10–12 GB+ recommended (RTX 3080 10 GB used). P4 peaks at 5.81 GiB
+  with `mlp_cache=pinned` or 6.93 GiB with `mlp_cache=cuda` (1.11 GiB); P5
+  peaks at 4.57–4.63 GiB even with `prefix_cache=cuda` (0.50 GiB).
+- **System RAM (minimum/recommended):** 24–32 GB minimum (Linux with fast
+  NVMe swap/zram), 32 GB+ recommended. Startup RSS is ~5.8 GB; runtime needs
+  the residual streams (`S.h`), one active layer's CPU staging (`Wall` FP32),
+  one prefetched next layer (~2–3 GB), one in-flight async save, and pinned
+  fallback buffers (~1.1–1.6 GB page-locked RAM if VRAM is tight). The
+  quantizer works one layer at a time.
+
+| resource | hard floor (tight / pinned fallback) | recommended (full GPU cache + overlap) | what breaks below floor |
+|---|---|---|---|
+| GPU VRAM | 8 GB (headless / light desktop) | 10–12 GB+ | P4 peaks at 5.81 GiB (pinned) / 6.93 GiB (GPU cache); < 8 GB risks CUDA OOM without changing `--hchunk`/`--bs` |
+| System RAM | 24 GB (+ zram/swap) | 32 GB+ | startup RSS (~5.8 GB) + streams + CPU `Wall`/prefetch (~2–3 GB) + pinned buffers trigger `systemd-oomd` on 16 GB |
+
+A 6 GB card is right on the edge: P5 fits (~4.6 GiB), while P4 (~5.81 GiB
+peak before display/CUDA context overhead) will likely OOM unless `--hchunk`
+or `--bs` is lowered, which changes GPTQ results. 16 GB RAM is very tight and
+prone to `systemd-oomd` kills or thrash unless headless, with swap/zram
+enabled and no extra prefetched layers.
 - The BF16 checkpoint (113.6 GB for Qwen4-35B-A3B), plus up to ~170 GB of
   scratch.
 - [uv](https://docs.astral.sh/uv/), and `transformers` from `main` (for
