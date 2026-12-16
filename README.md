@@ -118,10 +118,9 @@ fine-tune / Inkling-2-Mini packs: [RESULTS.md](RESULTS.md).
   `qwen4_moe`).
 
 The scripts expect the checkpoint in `~/bcq/src` and scratch in `~/bcq/work`.
-Change those with `--src` and `--work`. For a fine-tune, merge its LoRA into
-the BF16 checkpoint first (`python code/merge_lora.py SRC ADAPTER OUT`), then
-pass `OUT` as `--src`. For Inkling-2-Mini, use `code/bcq_inkling2.py` instead
-(its docstring lists the `corpus → stats → alloc → gptq → pack` commands).
+Change those with `--src` and `--work`. For Inkling-2-Mini, use
+`code/bcq_inkling2.py` instead (its docstring lists the
+`corpus → stats → alloc → gptq → pack` commands).
 
 ```sh
 uv venv ~/bcq/.venv && bash install.sh   # torch cu128 + transformers main
@@ -142,6 +141,18 @@ python code/bcq_pack_flashhead.py --model-dir out/model               # FlashHea
 
 **Before you run it:**
 
+- **Fine-tunes (LoRA):** merge the adapter into the BF16 shards first, then
+  quantize the merged directory:
+  ```sh
+  python code/merge_lora.py SRC_DIR ADAPTER OUT_DIR   # then --src OUT_DIR
+  ```
+  It merges PEFT-style `lora_A`/`lora_B` pairs in fp32 and casts back to the
+  shard's dtype. The scale defaults to `alpha/rank` from the adapter metadata
+  (`--scale` overrides it). Keys are renamed from `model.layers.` to
+  `model.language_model.layers.` by default (`--prefix-from/--prefix-to`).
+  Shards with no LoRA target are hard-linked, already-written shards are
+  skipped so a rerun resumes, and it asserts at the end that every adapter
+  target was matched.
 - **`corpus` inputs:** `--chat` takes prompts in PreonStar's imatrix format
   (`gguf-tools/imatrix/dataset/rendered_prompts.txt`). `--code` and `--docs`
   take concatenated files split by `===== FILE ` lines. `corpus` also reads a
@@ -159,6 +170,7 @@ python code/bcq_pack_flashhead.py --model-dir out/model               # FlashHea
 |---|---|
 | `code/` | quantizer (`bcq_quant.py`, `bcq_inkling2.py`), codecs, packers, pure-NumPy decoder/verifier, `merge_lora.py`, eval6 evaluator |
 | `code/recipes/` | per-architecture quantization recipes (`qwen4_moe.json`) |
+| `code/merge_lora.py` | merge a PEFT LoRA into BF16 safetensors before quantizing |
 | `bench/` | P0 microbenchmarks behind the codec and layout choices: GEMV shader, rotation and sort tests, QSA churn, head bucketing |
 | `receipts/` | raw evidence: KLD and allocation JSONs, logs from the quant runs, P9 parity/speed |
 | [DECISIONS.md](DECISIONS.md) | plan, settled facts, memory budget, owner decisions |
