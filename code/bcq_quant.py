@@ -597,9 +597,10 @@ def quant_tensor(W3, codec, rotate, L, H=None, cb=None, damp=0.08,
                 assert torch.isfinite(W).all(), f'GPTAQ produced a non-finite weight at layer {L}'
             Q, codes, sc = C.gptq(W, Hb, codec, grp, cb, damp=db)
         out[e0:e0 + bs] = (C.unrot(Q, s) if rotate else Q).to(W3.dtype)
-        packed['codes'].append(codes.cpu())
-        packed['scales'].append(sc.cpu())
-    packed = {k: torch.cat(v) for k, v in packed.items()}
+        packed['codes'].append(codes)
+        packed['scales'].append(sc)
+    # cat on-device, then one DtoH transfer per tensor instead of one per expert batch
+    packed = {k: torch.cat(v).cpu() for k, v in packed.items()}
     packed['meta'] = {'codec': codec, 'rotate': rotate, 'seed': layer_seed(L, K) if rotate else None, 'shape': [E, R, K]}
     if cb is not None:
         packed['codebook'] = cb.half().cpu()
@@ -873,7 +874,9 @@ def cmd_gptq(a):
             for proj, Hx, rotate in (('gate_up', Hgu, rot_gu), ('down', Hdn, rot_dn)):
                 Wall = getattr(ex, proj + '_proj')
                 Kdim = Wall.shape[-1]
-                Qall = newp.setdefault(proj, Wall.detach().to('cpu', copy=True))  # fp32 copy does not fit the GPU
+                Qall = newp.get(proj)
+                if Qall is None:  # fp32 staging on CPU (does not fit the GPU alongside the originals); every row is overwritten below
+                    Qall = newp[proj] = torch.empty_like(Wall, device='cpu')
                 for codec in (*C.PV_K, 'nf4b'):
                     sel = [e for e in range(e0, e1) if al[proj][e] == codec]
                     if not sel:
@@ -899,7 +902,6 @@ def cmd_gptq(a):
                         pk['scales'] = C.u8_scales(pk['scales'])
                     packed[f'experts.{proj}.{codec}.{e0}'] = dict(pk, experts=sel)
             del Hgu, Hdn, Wall, dHgu, dHdn
-            torch.cuda.empty_cache()
         del mlp_cache, tch
         # ---- trunk ----
         with torch.no_grad():
