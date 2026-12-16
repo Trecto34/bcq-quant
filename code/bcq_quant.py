@@ -1008,7 +1008,8 @@ def cmd_polish(a):
     val_set = set(val_rows)
     train_rows = [i for i in range(n_calib) if i not in val_set][:a.rows]
     kept = 0
-    for L in range(S.next, lm.n_layers):
+    lo, hi = (int(x) for x in a.layers.split(':')) if a.layers else (0, lm.n_layers)
+    for L in range(max(S.next, lo), min(hi, lm.n_layers)):
         t0 = time.time()
         layer = lm.load_layer(L)
         with torch.no_grad():
@@ -1709,6 +1710,7 @@ def main():
     s.add_argument('--tag', default='polish', help='output q_<qdir>_<tag>; distill = polish with more steps')
     s.add_argument('--epochs', type=int, default=2)
     s.add_argument('--lr', type=float, default=1e-3)
+    s.add_argument('--layers', default=None, help='A:B layer range (smoke test); default all layers')
     s = sp.add_parser('flip')
     s.add_argument('--qdir', required=True, help='P4 output q_<qdir> to refine')
     s.add_argument('--proj', default='down')
