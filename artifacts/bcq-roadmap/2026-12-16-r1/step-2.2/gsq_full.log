@@ -1,0 +1,24 @@
+08:30:24 GSQ: rows train 108 val 16 seq 512; layers 0:40; qdir /home/trecto/bcq/work-cal4a/q_alloc_v4a_cal4a_u8-step11b
+/home/trecto/bcq/.venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+08:30:40   GSQ L0 step 10: grid assignment changed 10441 codes
+08:30:40   BARQ L0 step 10: pv2 entropy 2.703 dead 0 pv25 entropy 3.365 dead 0 pv3 entropy 4.027 dead 0
+08:30:49   GSQ L0 step 20: grid assignment changed 9381 codes
+08:30:49   BARQ L0 step 20: pv2 entropy 2.703 dead 0 pv25 entropy 3.365 dead 0 pv3 entropy 4.027 dead 0
+08:30:57   GSQ L0 step 30: grid assignment changed 8822 codes
+08:30:57   BARQ L0 step 30: pv2 entropy 2.703 dead 0 pv25 entropy 3.365 dead 0 pv3 entropy 4.027 dead 0
+08:31:05   GSQ L0 step 40: grid assignment changed 6916 codes
+08:31:05   BARQ L0 step 40: pv2 entropy 2.703 dead 0 pv25 entropy 3.365 dead 0 pv3 entropy 4.027 dead 0
+08:31:16 GSQ layer 0: val 0.002332 -> 0.002081 (KEEP) gnorm cb 2.235e-03 theta 2.050e-03 lv 2.195e-03 nan 0 peak 7.41/9.53 GiB 51s
+Traceback (most recent call last):
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/../tests/step22/gsq_rft.py", line 390, in <module>
+    main()
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/../tests/step22/gsq_rft.py", line 142, in main
+    layer = lm.install_layer(L, nxt.result()) if nxt is not None else lm.load_layer(L)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/tests/step22/../../code/bcq_quant.py", line 223, in install_layer
+    self._load_module(layer, prefix, overrides={k[len(prefix):]: v for k, v in host.items()})
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/tests/step22/../../code/bcq_quant.py", line 200, in _load_module
+    t = t.to(dev, DT) if t.is_floating_point() else t.to(dev)
+        ^^^^^^^^^^^^^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB. GPU 0 has a total capacity of 9.66 GiB of which 1.55 GiB is free. Process 2564 has 156.34 MiB memory in use. Including non-PyTorch memory, this process has 7.68 GiB memory in use. Of the allocated memory 7.12 GiB is allocated by PyTorch, and 204.30 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)

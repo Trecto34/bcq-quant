@@ -1,0 +1,10 @@
+# Step 1.5 — RCO-Inspired `down_proj` vs. `gate_up` Bit Asymmetry Audit (Fast-Fail)
+
+## PLAN
+- Baseline / inputs: baseline allocation `~/bcq/work-cal4a/alloc_v4a_cal4a_u8.json` (v4a-cal4a-u8, experts 2.670 bpw); reference RCO files `ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF` `tensor-allocation/*.rco-allocation.txt` for `Q2_K_XL`, `Q3_K_XXS`, `Q3_K` (downloaded into `step-1.5/`).
+- Footprint: CPU-only pre-screen (text parsing, < 1 MiB); disk guard `tests/disk_hygiene/guard.py` first (free 898.50 GiB (48.0%) -> OK). No GPU use in this step.
+- Exact commands:
+  - `~/bcq/.venv/bin/python tests/step15/rco_audit.py --rco-dir artifacts/bcq-roadmap/2026-12-16-r1/step-1.5 --alloc ~/bcq/work-cal4a/alloc_v4a_cal4a_u8.json --out artifacts/bcq-roadmap/2026-12-16-r1/step-1.5/rco_asymmetry_audit.json`
+- Method: per tensor, GGML storage type -> bits per weight using block sizes measured from the installed llama.cpp headers (`ggml-common.h`: 256-weight superblocks for Q*_K and IQ*, 32 for Q8_0); our BCQ codecs use `bcq_codecs.BITS` (pv2 2.125, pv25 2.625, pv3 3.125, nf4b 4.125, q6r 6.125, q8r 8.125). Per layer: mean bits of `ffn_down_exps` vs mean of `ffn_gate_exps`/`ffn_up_exps` (RCO) and `down` vs `gate_up` expert lists (ours). Deep layers = L >= 20.
+- APPROVE Gate (numbers): pre-screen finds `down` systematically UNDER-allocated vs the RCO reference (our deep mean down-gate_up < 0.09, i.e. below the weakest RCO-positive file, or all RCO files consistently down-heavy), then one bounded down-biased P3 allocation (<12.0 GiB resident), full 40-layer GPTQ, full eval6, `tests/eval6/ci.py --min-delta 0.005` vs `~/bcq/eval6/v4a_cal4a_u8alloc.kl` (0.061921) with |Δ| >= 0.005, paired 95% CI excludes 0, correct direction, pass@1 not regressing.
+- REJECT Gate: pre-screen early-exit (our allocation already gives down >= gate_up across deep layers, or RCO shows no consistent down preference), or candidate fails the eval6 gate, or pass@1 regresses. Candidate qdir/ck pruned immediately on rejection.

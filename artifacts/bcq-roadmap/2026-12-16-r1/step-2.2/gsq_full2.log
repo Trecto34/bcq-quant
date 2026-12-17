@@ -1,0 +1,151 @@
+08:31:38 GSQ: rows train 108 val 16 seq 256; layers 0:40; qdir /home/trecto/bcq/work-cal4a/q_alloc_v4a_cal4a_u8-step11b
+/home/trecto/bcq/.venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+08:31:51   GSQ L0 step 10: grid assignment changed 10148 codes
+08:31:51   BARQ L0 step 10: pv2 entropy 2.703 dead 0 pv25 entropy 3.365 dead 0 pv3 entropy 4.027 dead 0
+08:31:59   GSQ L0 step 20: grid assignment changed 8427 codes
+08:31:59   BARQ L0 step 20: pv2 entropy 2.703 dead 0 pv25 entropy 3.365 dead 0 pv3 entropy 4.027 dead 0
+08:32:06   GSQ L0 step 30: grid assignment changed 8770 codes
+08:32:06   BARQ L0 step 30: pv2 entropy 2.703 dead 0 pv25 entropy 3.365 dead 0 pv3 entropy 4.027 dead 0
+08:32:13   GSQ L0 step 40: grid assignment changed 8843 codes
+08:32:13   BARQ L0 step 40: pv2 entropy 2.703 dead 0 pv25 entropy 3.365 dead 0 pv3 entropy 4.027 dead 0
+08:32:23 GSQ layer 0: val 0.002410 -> 0.002148 (KEEP) gnorm cb 2.505e-03 theta 1.941e-03 lv 2.215e-03 nan 0 peak 6.75/8.90 GiB 44s
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+08:32:54   GSQ L1 step 10: grid assignment changed 4365 codes
+08:32:54   BARQ L1 step 10: pv2 entropy 2.702 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:33:01   GSQ L1 step 20: grid assignment changed 5061 codes
+08:33:01   BARQ L1 step 20: pv2 entropy 2.702 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:33:08   GSQ L1 step 30: grid assignment changed 4063 codes
+08:33:08   BARQ L1 step 30: pv2 entropy 2.702 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:33:15   GSQ L1 step 40: grid assignment changed 4418 codes
+08:33:15   BARQ L1 step 40: pv2 entropy 2.702 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:33:24 GSQ layer 1: val 0.002345 -> 0.002329 (KEEP) gnorm cb 1.477e-04 theta 1.903e-03 lv 5.798e-05 nan 0 peak 8.73/9.66 GiB 62s
+08:33:35   GSQ L2 step 10: grid assignment changed 3699 codes
+08:33:35   BARQ L2 step 10: pv2 entropy 2.700 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:33:42   GSQ L2 step 20: grid assignment changed 5643 codes
+08:33:42   BARQ L2 step 20: pv2 entropy 2.700 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:33:49   GSQ L2 step 30: grid assignment changed 5876 codes
+08:33:49   BARQ L2 step 30: pv2 entropy 2.700 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.025 dead 0
+08:33:56   GSQ L2 step 40: grid assignment changed 10585 codes
+08:33:56   BARQ L2 step 40: pv2 entropy 2.700 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:34:05 GSQ layer 2: val 0.003407 -> 0.003348 (KEEP) gnorm cb 5.494e-04 theta 1.815e-03 lv 3.890e-04 nan 0 peak 7.93/8.90 GiB 41s
+08:34:15   GSQ L3 step 10: grid assignment changed 8579 codes
+08:34:15   BARQ L3 step 10: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.025 dead 0
+08:34:21   GSQ L3 step 20: grid assignment changed 9199 codes
+08:34:21   BARQ L3 step 20: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.025 dead 0
+08:34:27   GSQ L3 step 30: grid assignment changed 10651 codes
+08:34:27   BARQ L3 step 30: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.025 dead 0
+08:34:33   GSQ L3 step 40: grid assignment changed 6135 codes
+08:34:33   BARQ L3 step 40: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.025 dead 0
+08:34:41 GSQ layer 3: val 0.004583 -> 0.004545 (KEEP) gnorm cb 3.747e-04 theta 1.665e-03 lv 8.228e-04 nan 0 peak 8.71/9.62 GiB 36s
+08:34:53   GSQ L4 step 10: grid assignment changed 3700 codes
+08:34:53   BARQ L4 step 10: pv2 entropy 2.701 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:34:59   GSQ L4 step 20: grid assignment changed 10486 codes
+08:34:59   BARQ L4 step 20: pv2 entropy 2.701 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:35:06   GSQ L4 step 30: grid assignment changed 7535 codes
+08:35:06   BARQ L4 step 30: pv2 entropy 2.701 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:35:13   GSQ L4 step 40: grid assignment changed 12960 codes
+08:35:13   BARQ L4 step 40: pv2 entropy 2.701 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:35:22 GSQ layer 4: val 0.005125 -> 0.005033 (KEEP) gnorm cb 7.355e-04 theta 1.719e-03 lv 2.643e-04 nan 0 peak 8.01/8.92 GiB 40s
+08:35:32   GSQ L5 step 10: grid assignment changed 2322 codes
+08:35:32   BARQ L5 step 10: pv2 entropy 2.701 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:35:38   GSQ L5 step 20: grid assignment changed 9521 codes
+08:35:38   BARQ L5 step 20: pv2 entropy 2.701 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:35:46   GSQ L5 step 30: grid assignment changed 5379 codes
+08:35:46   BARQ L5 step 30: pv2 entropy 2.701 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:35:52   GSQ L5 step 40: grid assignment changed 11699 codes
+08:35:53   BARQ L5 step 40: pv2 entropy 2.701 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:36:01 GSQ layer 5: val 0.005986 -> 0.005924 (KEEP) gnorm cb 6.320e-04 theta 1.821e-03 lv 5.422e-04 nan 0 peak 8.19/9.09 GiB 40s
+08:36:10   GSQ L6 step 10: grid assignment changed 12535 codes
+08:36:10   BARQ L6 step 10: pv2 entropy 2.702 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:36:15   GSQ L6 step 20: grid assignment changed 10586 codes
+08:36:15   BARQ L6 step 20: pv2 entropy 2.702 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:36:22   GSQ L6 step 30: grid assignment changed 7256 codes
+08:36:22   BARQ L6 step 30: pv2 entropy 2.702 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:36:27   GSQ L6 step 40: grid assignment changed 15322 codes
+08:36:27   BARQ L6 step 40: pv2 entropy 2.702 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.025 dead 0
+08:36:35 GSQ layer 6: val 0.006381 -> 0.006371 (KEEP) gnorm cb 4.780e-04 theta 1.689e-03 lv 2.548e-04 nan 0 peak 8.24/9.18 GiB 34s
+08:36:44   GSQ L7 step 10: grid assignment changed 7298 codes
+08:36:44   BARQ L7 step 10: pv2 entropy 2.701 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.026 dead 0
+08:36:50   GSQ L7 step 20: grid assignment changed 9309 codes
+08:36:50   BARQ L7 step 20: pv2 entropy 2.701 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.026 dead 0
+08:36:56   GSQ L7 step 30: grid assignment changed 5680 codes
+08:36:56   BARQ L7 step 30: pv2 entropy 2.701 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.026 dead 0
+08:37:02   GSQ L7 step 40: grid assignment changed 19328 codes
+08:37:02   BARQ L7 step 40: pv2 entropy 2.701 dead 0 pv25 entropy 3.364 dead 0 pv3 entropy 4.026 dead 0
+08:37:10 GSQ layer 7: val 0.007097 -> 0.007065 (KEEP) gnorm cb 6.053e-04 theta 1.757e-03 lv 1.950e-03 nan 0 peak 7.41/8.33 GiB 35s
+08:37:20   GSQ L8 step 10: grid assignment changed 8605 codes
+08:37:20   BARQ L8 step 10: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.025 dead 0
+08:37:26   GSQ L8 step 20: grid assignment changed 8212 codes
+08:37:26   BARQ L8 step 20: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.025 dead 0
+08:37:33   GSQ L8 step 30: grid assignment changed 11554 codes
+08:37:33   BARQ L8 step 30: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.025 dead 0
+08:37:40   GSQ L8 step 40: grid assignment changed 16656 codes
+08:37:40   BARQ L8 step 40: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.025 dead 0
+08:37:48 GSQ layer 8: val 0.008286 -> 0.008252 (KEEP) gnorm cb 4.903e-04 theta 1.745e-03 lv 3.197e-04 nan 0 peak 7.69/8.65 GiB 38s
+08:37:58   GSQ L9 step 10: grid assignment changed 5042 codes
+08:37:58   BARQ L9 step 10: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.025 dead 0
+08:38:04   GSQ L9 step 20: grid assignment changed 10391 codes
+08:38:05   BARQ L9 step 20: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.025 dead 0
+08:38:11   GSQ L9 step 30: grid assignment changed 5878 codes
+08:38:11   BARQ L9 step 30: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.025 dead 0
+08:38:18   GSQ L9 step 40: grid assignment changed 13151 codes
+08:38:18   BARQ L9 step 40: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.025 dead 0
+08:38:26 GSQ layer 9: val 0.010470 -> 0.010451 (KEEP) gnorm cb 3.193e-04 theta 1.675e-03 lv 1.790e-04 nan 0 peak 7.89/8.87 GiB 38s
+08:38:35   GSQ L10 step 10: grid assignment changed 5005 codes
+08:38:35   BARQ L10 step 10: pv2 entropy 2.700 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.025 dead 0
+08:38:41   GSQ L10 step 20: grid assignment changed 8077 codes
+08:38:41   BARQ L10 step 20: pv2 entropy 2.700 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.025 dead 0
+08:38:47   GSQ L10 step 30: grid assignment changed 7891 codes
+08:38:47   BARQ L10 step 30: pv2 entropy 2.700 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.025 dead 0
+08:38:53   GSQ L10 step 40: grid assignment changed 8443 codes
+08:38:53   BARQ L10 step 40: pv2 entropy 2.700 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.025 dead 0
+08:39:00 GSQ layer 10: val 0.011729 -> 0.011712 (KEEP) gnorm cb 6.996e-04 theta 2.192e-03 lv 6.752e-03 nan 0 peak 7.78/8.73 GiB 34s
+08:39:10   GSQ L11 step 10: grid assignment changed 3121 codes
+08:39:10   BARQ L11 step 10: pv2 entropy 2.700 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.024 dead 0
+08:39:16   GSQ L11 step 20: grid assignment changed 5830 codes
+08:39:16   BARQ L11 step 20: pv2 entropy 2.700 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.024 dead 0
+08:39:22   GSQ L11 step 30: grid assignment changed 6091 codes
+08:39:22   BARQ L11 step 30: pv2 entropy 2.700 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.024 dead 0
+08:39:28   GSQ L11 step 40: grid assignment changed 8932 codes
+08:39:28   BARQ L11 step 40: pv2 entropy 2.700 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.024 dead 0
+08:39:36 GSQ layer 11: val 0.014674 -> 0.014653 (KEEP) gnorm cb 4.980e-03 theta 2.930e-03 lv 7.843e-03 nan 0 peak 7.19/8.20 GiB 35s
+08:39:45   GSQ L12 step 10: grid assignment changed 4191 codes
+08:39:45   BARQ L12 step 10: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.024 dead 0
+08:39:52   GSQ L12 step 20: grid assignment changed 11385 codes
+08:39:52   BARQ L12 step 20: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.024 dead 0
+08:39:58   GSQ L12 step 30: grid assignment changed 12548 codes
+08:39:58   BARQ L12 step 30: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.024 dead 0
+08:40:05   GSQ L12 step 40: grid assignment changed 12855 codes
+08:40:05   BARQ L12 step 40: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.024 dead 0
+08:40:13 GSQ layer 12: val 0.020164 -> 0.020042 (KEEP) gnorm cb 1.405e-03 theta 2.325e-03 lv 1.823e-03 nan 0 peak 7.54/8.54 GiB 37s
+08:40:23   GSQ L13 step 10: grid assignment changed 8145 codes
+08:40:23   BARQ L13 step 10: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.024 dead 0
+08:40:29   GSQ L13 step 20: grid assignment changed 7849 codes
+08:40:29   BARQ L13 step 20: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.024 dead 0
+08:40:36   GSQ L13 step 30: grid assignment changed 8122 codes
+08:40:36   BARQ L13 step 30: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.024 dead 0
+08:40:43   GSQ L13 step 40: grid assignment changed 10790 codes
+08:40:43   BARQ L13 step 40: pv2 entropy 2.701 dead 0 pv25 entropy 3.363 dead 0 pv3 entropy 4.024 dead 0
+08:40:51 GSQ layer 13: val 0.029075 -> 0.029001 (KEEP) gnorm cb 3.120e-03 theta 2.507e-03 lv 4.463e-03 nan 0 peak 7.74/8.84 GiB 38s
+08:41:01   GSQ L14 step 10: grid assignment changed 3796 codes
+08:41:01   BARQ L14 step 10: pv2 entropy 2.699 dead 0 pv25 entropy 3.362 dead 0 pv3 entropy 4.025 dead 0
+08:41:08   GSQ L14 step 20: grid assignment changed 5017 codes
+08:41:08   BARQ L14 step 20: pv2 entropy 2.699 dead 0 pv25 entropy 3.362 dead 0 pv3 entropy 4.025 dead 0
+08:41:15   GSQ L14 step 30: grid assignment changed 4292 codes
+08:41:15   BARQ L14 step 30: pv2 entropy 2.699 dead 0 pv25 entropy 3.362 dead 0 pv3 entropy 4.025 dead 0
+08:41:22   GSQ L14 step 40: grid assignment changed 6423 codes
+08:41:23   BARQ L14 step 40: pv2 entropy 2.699 dead 0 pv25 entropy 3.362 dead 0 pv3 entropy 4.025 dead 0
+08:41:32 GSQ layer 14: val 0.021494 -> 0.021272 (KEEP) gnorm cb 3.803e-03 theta 2.574e-03 lv 2.919e-03 nan 0 peak 7.92/8.97 GiB 41s
+Traceback (most recent call last):
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/../tests/step22/gsq_rft.py", line 390, in <module>
+    main()
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/../tests/step22/gsq_rft.py", line 142, in main
+    layer = lm.install_layer(L, nxt.result()) if nxt is not None else lm.load_layer(L)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/tests/step22/../../code/bcq_quant.py", line 223, in install_layer
+    self._load_module(layer, prefix, overrides={k[len(prefix):]: v for k, v in host.items()})
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/tests/step22/../../code/bcq_quant.py", line 200, in _load_module
+    t = t.to(dev, DT) if t.is_floating_point() else t.to(dev)
+        ^^^^^^^^^^^^^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB. GPU 0 has a total capacity of 9.66 GiB of which 1.97 GiB is free. Process 2564 has 335.28 MiB memory in use. Including non-PyTorch memory, this process has 7.06 GiB memory in use. Of the allocated memory 6.45 GiB is allocated by PyTorch, and 250.56 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)

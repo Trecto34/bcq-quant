@@ -42,6 +42,11 @@ def apply_q(layer, pk, parts, dev, trunk_q6r=None, L=-1):
     for k, p in pk.items():
         if k.startswith('cb_'):
             continue
+        if k == 'norms':  # P5-style recovery checkpoints carry the tuned 1-D norm weights alongside
+            for n, v in p.items():
+                mod = layer.get_submodule(n.rpartition('.')[0])
+                set_param(mod, n.rpartition('.')[2], v.to(dev, mod.weight.dtype))
+            continue
         if k.startswith('experts.'):
             if 'experts' in parts:
                 _, proj, codec, _ = k.split('.')

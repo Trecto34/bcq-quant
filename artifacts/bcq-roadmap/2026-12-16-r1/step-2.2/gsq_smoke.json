@@ -1,0 +1,69 @@
+{
+ "args": {
+  "src": "/home/trecto/bcq/src",
+  "work": "/home/trecto/bcq/work-cal4a",
+  "qdir": "alloc_v4a_cal4a_u8-step11b",
+  "corpus": "/home/trecto/bcq/work-cal4a/cal21.pt",
+  "tag": "step22smoke",
+  "layers": "18:20",
+  "seq": 256,
+  "rows": 8,
+  "val_rows": 4,
+  "bs": 2,
+  "bs_train": 1,
+  "steps": 15,
+  "lr": 0.001,
+  "lr_cb": 0.0003,
+  "anchor": 0.001,
+  "barq": 1,
+  "reassign_every": 5,
+  "reassign_lr": 0.25,
+  "no_norms": false,
+  "out": null,
+  "skip_eval": false
+ },
+ "layers": [
+  {
+   "layer": 18,
+   "val_before": 0.019333994964206097,
+   "val_after": 0.01905511041168902,
+   "kept": true,
+   "steps": 15,
+   "seq": 256,
+   "rows": 8,
+   "val_rows": 4,
+   "gnorm": {
+    "cb": 0.001523729068959186,
+    "theta": 0.0025636811774371964,
+    "lv": 0.0018774655974927433
+   },
+   "nan": 0,
+   "peak_gib": 6.727359771728516,
+   "smi_peak_gib": 8.7314453125,
+   "sec": 25.802255868911743,
+   "reassign_every": 5,
+   "barq": true
+  },
+  {
+   "layer": 19,
+   "val_before": 0.051850794567447636,
+   "val_after": 0.0515369822247189,
+   "kept": true,
+   "steps": 15,
+   "seq": 256,
+   "rows": 8,
+   "val_rows": 4,
+   "gnorm": {
+    "cb": 0.00046124903850434023,
+    "theta": 0.0019625089654297157,
+    "lv": 0.0005882589691179141
+   },
+   "nan": 0,
+   "peak_gib": 8.278955936431885,
+   "smi_peak_gib": 9.1845703125,
+   "sec": 22.68708062171936,
+   "reassign_every": 5,
+   "barq": true
+  }
+ ]
+}
