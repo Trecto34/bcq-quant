@@ -1,0 +1,22 @@
+{
+ "trunk": 1594084632,
+ "experts": 11420172288,
+ "lm_head_hot": 151216000,
+ "lm_head_cold": 185454720,
+ "lm_head_perm": 993280,
+ "resident_total": 13351920920,
+ "resident_gib": 12.434945367276669,
+ "headroom_mib": 66.6159439086914,
+ "head": {
+  "n_hot": 72700,
+  "cold_rel_err": 0.093095,
+  "source": "perm[:72700] of Trecto/Qwen4-35B-A3B-BCQ main head.safetensors (HTTP range read)",
+  "clips": "1.0,0.95,0.9,0.85,0.8,0.75,0.7 (q36 4882b3d default)",
+  "sha256_identical_to_shipped_v3.0": {
+   "lm_head": true,
+   "lm_head_cold": true,
+   "lm_head_perm": true
+  },
+  "pack": "~/bcq/packed_step23r/v4b-step23r-u8-hb995ml995"
+ }
+}

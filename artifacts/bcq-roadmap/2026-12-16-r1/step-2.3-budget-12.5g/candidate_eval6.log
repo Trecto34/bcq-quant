@@ -1,0 +1,30 @@
+/home/trecto/bcq/.venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+10:38:18 eval6 layer 0: 13s
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+10:39:50 eval6 layer 1: 92s
+10:40:03 eval6 layer 2: 13s
+10:40:16 eval6 layer 3: 13s
+10:40:29 eval6 layer 4: 13s
+10:40:41 eval6 layer 5: 12s
+10:40:54 eval6 layer 6: 13s
+10:41:08 eval6 layer 7: 13s
+10:41:20 eval6 layer 8: 12s
+10:41:32 eval6 layer 9: 13s
+10:41:45 eval6 layer 10: 12s
+Traceback (most recent call last):
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/bcq_eval6.py", line 178, in <module>
+    main()
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/bcq_eval6.py", line 111, in main
+    apply_q(layer, torch.load(f'{a.qdir}/layer{L:02d}.pt', map_location='cpu'), parts, lm.dev, a.trunk_q6r, L)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/serialization.py", line 1566, in load
+    with _open_file_like(f, "rb") as opened_file:
+         ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/serialization.py", line 796, in _open_file_like
+    return _open_file(name_or_buffer, mode)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/serialization.py", line 777, in __init__
+    super().__init__(open(name, mode))  # noqa: SIM115
+                     ^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/home/trecto/bcq/work-cal4a/q_alloc_v4b_step23_12p5g-step23/layer11.pt'

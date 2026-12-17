@@ -128,6 +128,13 @@ On one BC-250, against `Qwen4-35B-A3B-VAL-APEX-NanoPlus-V3` GGUF at the same
 | Decode, MTP draft 5 | 134.8–142.7 t/s (117.2 @ 24K) | — |
 | Needle-in-a-haystack | PASS at 31K, 41K, 123K | — |
 
+**BCQ-M (`--preset bcq-m`)** spends the room up to 12.43 GiB on experts (2.836 bpw) and keeps the v3.0
+head. On the BC-250 (p36 eval6, 120 chunks) it cuts assistant-turn KL from 0.0631 to 0.0539 (paired 95% CI
+of the gain [+0.0076, +0.0110]), lifts assistant top-1 from 92.91% to 93.55%, and WikiText-2 PPL goes from 6.78 to 6.70.
+pass@1 stays 1.0/1.0 and decode speed is the same (100.1 vs 100.9 t/s at 2K, MTP off). The cost is free
+memory: at a filled 131K context it has 218 MiB of UMA left (BCQ-S: 758 MiB) and decodes at 70.9 vs 78.1 t/s,
+so BCQ-S (v3.0) stays the long-context choice.
+
 Full ledger, including the post-P9 v4 builds (u8 scales, bucketed head) and the
 fine-tune / Inkling-2-Mini packs: [RESULTS.md](RESULTS.md).
 
@@ -190,14 +197,29 @@ P="$HOME/bcq/.venv/bin/python code/bcq_quant.py"
 $P corpus --chat CHAT.txt --code CODE.txt --docs DOCS.txt  # calibration + eval rows
 $P stats                                   # P1: routing heat per expert
 $P sense --bs 2                            # P2: sensitivity per tensor class
-$P alloc --bpw 2.67 --name allocshort_v2   # P3: knapsack -> codec per expert
-$P gptq --alloc allocshort_v2 --bs 2       # P4: GPTQ -> ~/bcq/work/q_allocshort_v2
+$P alloc                                   # P3: knapsack -> codec per expert (preset bcq-m)
+$P gptq                                    # P4: GPTQ -> ~/bcq/work/q_alloc_bcq_m
 ```
 
+`--preset` (before the subcommand) picks the `alloc`/`gptq` defaults from
+[`code/recipes/presets.json`](code/recipes/presets.json); explicit flags still win:
+
+| preset | experts | resident on BC-250 | use |
+|---|---|---|---|
+| `bcq-m` (default) | 2.836 bpw | 12.43 GiB | best quality; contexts up to ~64K |
+| `bcq-s` | 2.670 bpw (the v3.0 release recipe) | 11.81 GiB | long contexts (131K+), more free UMA |
+
+`$P --preset bcq-s alloc` and `$P --preset bcq-s gptq` use the v3.0 settings
+(v3.0 also used the `cal4a` calibration corpus). The byte targets assume the
+bucketed head below; both presets share it.
+
 ```sh
-python code/bcq_pack.py --src ~/bcq/src --qdir ~/bcq/work/q_allocshort_v2 \
-  --stats ~/bcq/work/stats --out out/model --pack-ple q4   # P6: pack
-python code/bcq_decode.py verify-pack --bcq out/model --qdir ~/bcq/work/q_allocshort_v2
+python code/bcq_pack.py --src ~/bcq/src --qdir ~/bcq/work/q_alloc_bcq_m \
+  --stats ~/bcq/work/stats --out out/model --expert-scales u8 --pack-ple q4   # P6: pack
+python code/bcq_decode.py verify-pack --bcq out/model --qdir ~/bcq/work/q_alloc_bcq_m
+# bucketed head, from PreonStar gguf-tools/ (HOT.npy = the 72,700 hot vocab ids, perm[:72700] of a v3.0 head)
+python gguf-tools/bcq_pack_head_bucket.py --src out/model --out out/model-hb \
+  --mass MASS.npy --hot-mass 0.995 --extra-hot HOT.npy --clips 1.0,0.95,0.9,0.85,0.8,0.75,0.7
 python code/bcq_pack_mtp.py --src ~/bcq/src --model-dir out/model     # optional MTP head
 python code/bcq_pack_flashhead.py --model-dir out/model               # FlashHead clusters
 ```
@@ -223,8 +245,8 @@ python code/bcq_pack_flashhead.py --model-dir out/model               # FlashHea
   Wikipedia samples from the HF Hub.
 - **Optional:** `polish` (P5) fine-tunes the quantized experts against the BF16
   teacher. See `p5.sh`.
-- **Exact command lines:** the v3 runs used the `bcq_quant.py` defaults shown
-  above. The shell scripts (`pipeline.sh`, `p4.sh`–`p6.sh`) are the
+- **Exact command lines:** the v3.0 and BCQ-M runs are the presets above; the
+  short-v3 runs used `alloc --bpw 2.67` with the then-default ladder. The shell scripts (`pipeline.sh`, `p4.sh`–`p6.sh`) are the
   first-pass commands, and were not updated for v3.
 
 ## Repository map

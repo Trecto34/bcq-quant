@@ -1,0 +1,18 @@
+{
+ "alloc": "alloc_v4b_l1_12p43g.json",
+ "scales": "u8",
+ "counts": {
+  "pv2": 4800,
+  "pv25": 4338,
+  "pv3": 8860,
+  "nf4b": 2482
+ },
+ "bpw_experts_alloc": 2.8361490885416667,
+ "experts_bytes_alloc_est": 11419844608,
+ "trunk": 1594084632,
+ "lm_head_bucketed": 337664000,
+ "experts": 11420172288,
+ "total": 13351920920,
+ "total_gib": 12.434945367276669,
+ "headroom_mib_to_12p5": 66.6159439086914
+}

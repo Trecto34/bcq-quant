@@ -1,0 +1,10 @@
+p36: timestamps period_ns=10.000000 computeAndGraphics=1 valid_bits=64 queue_family=0 (graphics fallback) ace=0
+p36: Vulkan device AMD BC-250 (RADV GFX1013), 15.34 GiB UMA
+p36: Vulkan generic backend, BC-250 fast path, subgroup 64
+p36: accumulate: q6k=f16 q8mm=f16 moe_gu=f16 moe_down=f16 kquant=f16 iq3xxs=f16 iq3s=f16 iq4xs=f16 extra=f16 q8out32=f16 ink_gemm=f16 ink_gate=f16
+p36: Vulkan queue family 0: graphics fallback (1 queue exposed)
+p36: BCQ bucketed lm_head: 72700 hot q8r + 175620 cold nf4b rows
+p36: BCQ PLE n-gram table mapped (q8_0): 160003584 rows (20.27 GiB, CPU mmap)
+p36: BCQ model loaded: qwen4-35b-bcq-m (12.43 GiB GPU weights + 6.5 MiB raw arena in 19.73s)
+p36-bench: context buffers 916.65 MiB (scratch=333.83 MiB, raw=520.00 MiB, compressed=62.81 MiB, ctx=65536, backend=vulkan, prefill_chunk=1024, raw_kv_rows=65536, compressed_kv_rows=0)
+p36: GDN recurrent state f16 (default)

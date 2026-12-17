@@ -1,0 +1,100 @@
+{
+ "step": "2.3-budget-12.5g",
+ "candidate": "v4b-cal4a-u8-step23r (alloc_v4b_step23r_12p43g)",
+ "baseline": "v4a-cal4a-u8",
+ "alloc": {
+  "cmd": "alloc --bpw 2.836164 --ladder pv2,pv25,pv3,nf4b --scales u8 --lam 0.60 --alpha 0.70",
+  "bpw_experts": 2.8361490885416667,
+  "counts": {
+   "pv2": 4930,
+   "pv25": 4293,
+   "pv3": 8709,
+   "nf4b": 2548
+  },
+  "baseline_counts": {
+   "pv2": 6620,
+   "pv25": 5409,
+   "pv3": 7001,
+   "nf4b": 1450
+  },
+  "diff": {
+   "pv2": -1690,
+   "pv25": -1116,
+   "pv3": 1708,
+   "nf4b": 1098
+  },
+  "pred_obj": 0.15360981813307267,
+  "baseline_pred_obj": 0.1947983696121956,
+  "summary": {
+   "gu_bpw": 2.78662109375,
+   "dn_bpw": 2.935205078125,
+   "early_bpw": 2.87666015625,
+   "late_bpw": 2.795638020833333,
+   "min_layer_bpw": 2.5403645833333335,
+   "max_layer_bpw": 2.923828125
+  },
+  "p1_stats": "2026-12-16 20:31-20:38 recollect (Step 1.3), cal4a corpus.pt"
+ },
+ "gptq": {
+  "cmd": "BCQ_VRAM_MARGIN_GIB=2.0 gptq --alloc alloc_v4b_step23r_12p43g --tag step23r --bs 2 --scales u8 --cb gauss (hchunk 32)",
+  "layers": 40,
+  "escalated_damping": 0,
+  "oom": 0,
+  "resume": 0,
+  "wall_min": 24.2,
+  "corpus_kld": 0.13870321214199066,
+  "corpus_kld_baseline": 0.15452346205711365,
+  "non_chat_kld": 0.1011609211564064,
+  "top1": 0.88043212890625,
+  "vram_peak_mib_all_processes": 9281
+ },
+ "eval6": {
+  "assistant_kl": 0.0531,
+  "baseline_assistant_kl": 0.061921,
+  "paired_delta": 0.0088,
+  "ci95": [
+   0.0069,
+   0.0107
+  ],
+  "verdict": "significant",
+  "chunks": 79,
+  "all6_kl": 0.2752,
+  "baseline_all6_kl": 0.2996,
+  "prose_ppl": 6.702,
+  "baseline_prose_ppl": 6.761856,
+  "assistant_top1": 0.9367,
+  "vram_peak_mib_all_processes": 9823
+ },
+ "resident": {
+  "trunk": 1594084632,
+  "experts": 11420172288,
+  "lm_head_hot": 151216000,
+  "lm_head_cold": 185454720,
+  "lm_head_perm": 993280,
+  "resident_total": 13351920920,
+  "resident_gib": 12.434945367276669,
+  "headroom_mib": 66.6159439086914,
+  "head": {
+   "n_hot": 72700,
+   "cold_rel_err": 0.093095,
+   "source": "perm[:72700] of Trecto/Qwen4-35B-A3B-BCQ main head.safetensors (HTTP range read)",
+   "clips": "1.0,0.95,0.9,0.85,0.8,0.75,0.7 (q36 4882b3d default)",
+   "sha256_identical_to_shipped_v3.0": {
+    "lm_head": true,
+    "lm_head_cold": true,
+    "lm_head_perm": true
+   },
+   "pack": "~/bcq/packed_step23r/v4b-step23r-u8-hb995ml995"
+  }
+ },
+ "gate": {
+  "min_delta": 0.005,
+  "ci_excludes_zero": true,
+  "prose_not_regressed": true,
+  "resident_le_12p5gib": true,
+  "approved": true
+ },
+ "pending": [
+  "BC-250 headless load + pass@1 QA/gen + 2K M=1/MTP tok/s (needs ~15 GB on the board; board has 32 GB free, guard floor 23 GB)"
+ ]
+}

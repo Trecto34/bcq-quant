@@ -1,0 +1,44 @@
+/home/trecto/bcq/.venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+13:13:17 P1 layer 0: 13s, top20% experts take 0.364 of selections
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+13:15:11 P1 layer 1: 114s, top20% experts take 0.378 of selections
+13:15:24 P1 layer 2: 13s, top20% experts take 0.374 of selections
+13:15:38 P1 layer 3: 14s, top20% experts take 0.458 of selections
+13:15:52 P1 layer 4: 13s, top20% experts take 0.396 of selections
+13:16:05 P1 layer 5: 13s, top20% experts take 0.412 of selections
+13:16:18 P1 layer 6: 13s, top20% experts take 0.471 of selections
+13:16:32 P1 layer 7: 14s, top20% experts take 0.441 of selections
+13:16:45 P1 layer 8: 13s, top20% experts take 0.393 of selections
+13:16:58 P1 layer 9: 13s, top20% experts take 0.385 of selections
+13:17:11 P1 layer 10: 13s, top20% experts take 0.423 of selections
+13:17:24 P1 layer 11: 14s, top20% experts take 0.396 of selections
+13:17:37 P1 layer 12: 13s, top20% experts take 0.388 of selections
+13:17:50 P1 layer 13: 13s, top20% experts take 0.398 of selections
+13:18:03 P1 layer 14: 13s, top20% experts take 0.345 of selections
+13:18:17 P1 layer 15: 14s, top20% experts take 0.413 of selections
+13:18:30 P1 layer 16: 13s, top20% experts take 0.441 of selections
+13:18:43 P1 layer 17: 13s, top20% experts take 0.454 of selections
+13:18:56 P1 layer 18: 13s, top20% experts take 0.388 of selections
+13:19:10 P1 layer 19: 14s, top20% experts take 0.462 of selections
+13:19:23 P1 layer 20: 13s, top20% experts take 0.432 of selections
+13:19:36 P1 layer 21: 13s, top20% experts take 0.375 of selections
+13:19:48 P1 layer 22: 13s, top20% experts take 0.407 of selections
+13:20:02 P1 layer 23: 14s, top20% experts take 0.435 of selections
+13:20:15 P1 layer 24: 13s, top20% experts take 0.442 of selections
+13:20:28 P1 layer 25: 13s, top20% experts take 0.432 of selections
+13:20:40 P1 layer 26: 13s, top20% experts take 0.419 of selections
+13:20:55 P1 layer 27: 14s, top20% experts take 0.452 of selections
+13:21:07 P1 layer 28: 12s, top20% experts take 0.426 of selections
+13:21:20 P1 layer 29: 13s, top20% experts take 0.441 of selections
+13:21:33 P1 layer 30: 13s, top20% experts take 0.430 of selections
+13:21:47 P1 layer 31: 14s, top20% experts take 0.448 of selections
+13:22:00 P1 layer 32: 13s, top20% experts take 0.461 of selections
+13:22:13 P1 layer 33: 13s, top20% experts take 0.434 of selections
+13:22:25 P1 layer 34: 13s, top20% experts take 0.445 of selections
+13:22:39 P1 layer 35: 14s, top20% experts take 0.428 of selections
+13:22:52 P1 layer 36: 13s, top20% experts take 0.440 of selections
+13:23:05 P1 layer 37: 13s, top20% experts take 0.485 of selections
+13:23:18 P1 layer 38: 13s, top20% experts take 0.431 of selections
+13:23:31 P1 layer 39: 14s, top20% experts take 0.427 of selections
+13:23:31 P1 done

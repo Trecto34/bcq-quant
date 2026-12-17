@@ -1,0 +1,41 @@
+/home/trecto/bcq/.venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+10:52:21 P4 layer 0: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:52:55 P4 alloc_v4b_step23_12p5g-step23c layer 0: 42s
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+10:54:09 P4 layer 1: mlp_cache=pinned 1.11 GiB + chunk 0.53 GiB
+10:55:22 P4 alloc_v4b_step23_12p5g-step23c layer 1: 146s
+10:55:35 P4 layer 2: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:56:05 P4 alloc_v4b_step23_12p5g-step23c layer 2: 43s
+10:56:15 P4 layer 3: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:56:45 P4 alloc_v4b_step23_12p5g-step23c layer 3: 40s
+10:56:55 P4 layer 4: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:57:24 P4 alloc_v4b_step23_12p5g-step23c layer 4: 39s
+10:57:31 P4 layer 5: mlp_cache=pinned 1.11 GiB + chunk 0.53 GiB
+10:57:59 P4 alloc_v4b_step23_12p5g-step23c layer 5: 35s
+10:58:06 P4 layer 6: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:58:35 P4 alloc_v4b_step23_12p5g-step23c layer 6: 36s
+10:58:44 P4 layer 7: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:59:14 P4 alloc_v4b_step23_12p5g-step23c layer 7: 39s
+10:59:25 P4 layer 8: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:59:53 P4 alloc_v4b_step23_12p5g-step23c layer 8: 39s
+11:00:01 P4 layer 9: mlp_cache=pinned 1.11 GiB + chunk 0.53 GiB
+11:00:28 P4 alloc_v4b_step23_12p5g-step23c layer 9: 35s
+11:00:34 P4 layer 10: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+[W1217 11:00:48.051573327 CUDACachingAllocator.cpp:623] expandable_segments: memory mapping failed with OOM on device 0 while trying to map 20971520 bytes (free: 60030976, total: 10376839168).
+11:01:01 P4 alloc_v4b_step23_12p5g-step23c layer 10: 34s
+11:01:08 P4 layer 11: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+11:01:36 P4 alloc_v4b_step23_12p5g-step23c layer 11: 35s
+11:01:43 P4 layer 12: mlp_cache=pinned 1.11 GiB + chunk 0.53 GiB
+11:02:11 P4 alloc_v4b_step23_12p5g-step23c layer 12: 35s
+11:02:18 P4 layer 13: mlp_cache=pinned 1.11 GiB + chunk 0.53 GiB
+11:02:45 P4 alloc_v4b_step23_12p5g-step23c layer 13: 34s
+11:02:52 P4 layer 14: mlp_cache=pinned 1.11 GiB + chunk 0.53 GiB
+11:03:19 P4 alloc_v4b_step23_12p5g-step23c layer 14: 34s
+11:03:26 P4 layer 15: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+11:03:52 P4 alloc_v4b_step23_12p5g-step23c layer 15: 33s
+11:03:59 P4 layer 16: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+11:04:26 P4 alloc_v4b_step23_12p5g-step23c layer 16: 34s
+11:04:33 P4 layer 17: mlp_cache=pinned 1.11 GiB + chunk 0.53 GiB
+11:05:01 P4 alloc_v4b_step23_12p5g-step23c layer 17: 34s
+11:05:08 P4 layer 18: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB

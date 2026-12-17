@@ -1,0 +1,41 @@
+/home/trecto/bcq/.venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+10:44:03 P4 layer 0: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:44:38 P4 alloc_v4b_step23_12p5g-step23b layer 0: 44s
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+10:45:43 P4 layer 1: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:46:25 P4 alloc_v4b_step23_12p5g-step23b layer 1: 107s
+10:46:32 P4 layer 2: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:47:01 P4 alloc_v4b_step23_12p5g-step23b layer 2: 36s
+10:47:07 P4 layer 3: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:47:34 P4 alloc_v4b_step23_12p5g-step23b layer 3: 33s
+10:47:41 P4 layer 4: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:48:10 P4 alloc_v4b_step23_12p5g-step23b layer 4: 35s
+10:48:16 P4 layer 5: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:48:44 P4 alloc_v4b_step23_12p5g-step23b layer 5: 34s
+10:48:51 P4 layer 6: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:49:19 P4 alloc_v4b_step23_12p5g-step23b layer 6: 35s
+10:49:26 P4 layer 7: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:49:53 P4 alloc_v4b_step23_12p5g-step23b layer 7: 34s
+10:50:01 P4 layer 8: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:50:30 P4 alloc_v4b_step23_12p5g-step23b layer 8: 36s
+10:50:37 P4 layer 9: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:51:05 P4 alloc_v4b_step23_12p5g-step23b layer 9: 35s
+10:51:12 P4 layer 10: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+[W1217 10:51:27.467791383 CUDACachingAllocator.cpp:623] expandable_segments: memory mapping failed with OOM on device 0 while trying to map 20971520 bytes (free: 58064896, total: 10376839168).
+gptq: escalated damping on 1 non-PD expert(s), info=[1]
+Traceback (most recent call last):
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/bcq_quant.py", line 2092, in <module>
+    main()
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/bcq_quant.py", line 2083, in main
+    globals()['cmd_' + a.cmd](a)
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/bcq_quant.py", line 1152, in cmd_gptq
+    Q, pk = quant_tensor(p[None], codec, rotate, L, H=None if H is None else H[None],
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/bcq_quant.py", line 712, in quant_tensor
+    Q, codes, sc = C.gptq(W, Hb, codec, grp, cb, damp=db)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/bcq_codecs.py", line 258, in gptq
+    assert not info.any(), f'gptq: H still not positive-definite after 1000x damping: {info.nonzero().flatten().tolist()}'
+           ^^^^^^^^^^^^^^
+AssertionError: gptq: H still not positive-definite after 1000x damping: [0]

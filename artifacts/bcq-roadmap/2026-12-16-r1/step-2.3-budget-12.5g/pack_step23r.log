@@ -1,0 +1,13 @@
+11:46:50 P6 pack layer 00/40: 276.3 MiB (2.1s)
+11:47:00 P6 pack layer 05/40: 273.5 MiB (2.1s)
+11:47:11 P6 pack layer 10/40: 275.6 MiB (2.3s)
+11:47:22 P6 pack layer 15/40: 278.1 MiB (1.9s)
+11:47:34 P6 pack layer 20/40: 274.8 MiB (2.5s)
+11:47:45 P6 pack layer 25/40: 275.6 MiB (2.2s)
+11:47:56 P6 pack layer 30/40: 271.8 MiB (2.1s)
+11:48:06 P6 pack layer 35/40: 270.4 MiB (1.8s)
+11:48:14 P6 pack layer 39/40: 257.1 MiB (1.7s)
+11:48:15 P6 trunk.safetensors: 1.485 GiB (1002 tensors)
+11:48:17 P6 head.safetensors: lm_head 492.6 MiB (q8r), embed_tokens 970.0 MiB (bf16 host)
+11:48:17 P6 WARNING: ple_ngram entry copied but /home/trecto/bcq/packed_step23r/v4b-step23r-u8/ple_ngram.bin is missing - symlink it before install
+11:48:17 P6 DONE in 88.8s: resident total = 12.602 GiB (trunk 1.485 + experts 10.636 + head 0.481)

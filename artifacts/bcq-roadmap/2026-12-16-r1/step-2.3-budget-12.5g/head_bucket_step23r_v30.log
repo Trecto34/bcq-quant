@@ -1,0 +1,5 @@
+12:02:20 hot 72700 (29.28%) cold 175620; mass cut 0.995
+12:03:06 cold nf4b rel_err 0.0931
+12:03:07 head.safetensors 1292.0 MiB (lm_head 144.2 + cold 176.9 + perm 0.95; was 492.6)
+12:03:07 wrote /home/trecto/bcq/packed_step23r/v4b-step23r-u8-hb995ml995
+12:03:07 verify: perm ok, 72700 hot rows bit-identical, cold sample rel_err 0.0938

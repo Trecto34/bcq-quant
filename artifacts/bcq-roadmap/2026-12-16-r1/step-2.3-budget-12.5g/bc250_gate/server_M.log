@@ -1,0 +1,45 @@
+p36: timestamps period_ns=10.000000 computeAndGraphics=1 valid_bits=64 queue_family=0 (graphics fallback) ace=0
+p36: Vulkan device AMD BC-250 (RADV GFX1013), 15.34 GiB UMA
+p36: Vulkan generic backend, BC-250 fast path, subgroup 64
+p36: accumulate: q6k=f16 q8mm=f16 moe_gu=f16 moe_down=f16 kquant=f16 iq3xxs=f16 iq3s=f16 iq4xs=f16 extra=f16 q8out32=f16 ink_gemm=f16 ink_gate=f16
+p36: Vulkan queue family 0: graphics fallback (1 queue exposed)
+p36: BCQ bucketed lm_head: 72700 hot q8r + 175620 cold nf4b rows
+p36: BCQ PLE n-gram table mapped (q8_0): 160003584 rows (20.27 GiB, CPU mmap)
+p36: BCQ model loaded: qwen4-35b-bcq-m (12.43 GiB GPU weights + 6.5 MiB raw arena in 19.92s)
+12:48:18 context buffers 316.27 MiB (ctx=4096, backend=vulkan, prefill_chunk=1024, raw_kv_rows=4096, compressed_kv_rows=0)
+p36: GDN recurrent state f16 (default)
+p36: power hint off (auto: no listener on :47800; P36_POWER_HINT=sysfs manages cpufreq)
+12:48:18 listening on http://127.0.0.1:18081
+12:48:18 #1 ← chat 83 ctx, +83 new (0 cached)
+12:48:19 #1 → stop | prefill 83 tok 0.25s (336 t/s) | gen 4 tok 0.04s (101.2 t/s) | 0.29s
+12:48:19 #2 ← chat 90 ctx, +90 new (0 cached)
+12:48:19 #2 → stop | prefill 90 tok 0.19s (466 t/s) | gen 4 tok 0.04s (102.2 t/s) | 0.23s
+12:48:19 #3 ← chat 81 ctx, +81 new (0 cached)
+12:48:19 #3 → stop | prefill 81 tok 0.19s (427 t/s) | gen 4 tok 0.04s (102.5 t/s) | 0.23s
+12:48:19 #4 ← chat 76 ctx, +76 new (0 cached)
+12:48:19 #4 → stop | prefill 76 tok 0.18s (411 t/s) | gen 4 tok 0.04s (103.1 t/s) | 0.22s
+12:48:19 #5 ← chat 93 ctx, +93 new (0 cached)
+12:48:19 #5 → stop | prefill 93 tok 0.20s (465 t/s) | gen 4 tok 0.04s (101.9 t/s) | 0.24s
+12:48:19 #6 ← chat 83 ctx, +83 new (0 cached)
+12:48:20 #6 → stop | prefill 83 tok 0.19s (438 t/s) | gen 4 tok 0.04s (102.1 t/s) | 0.23s
+12:48:20 #7 ← chat 69 ctx, +69 new (0 cached)
+12:48:20 #7 → stop | prefill 69 tok 0.18s (389 t/s) | gen 17 tok 0.17s (102.6 t/s) | 0.34s
+12:48:20 #8 ← chat 82 ctx, +82 new (0 cached)
+12:48:21 #8 → stop | prefill 82 tok 0.19s (431 t/s) | gen 31 tok 0.30s (102.3 t/s) | 0.49s
+12:48:21 #9 ← chat 76 ctx, +76 new (0 cached)
+12:48:21 #9 → stop | prefill 76 tok 0.19s (409 t/s) | gen 53 tok 0.52s (102.3 t/s) | 0.70s
+12:48:21 #10 ← chat 79 ctx, +79 new (0 cached)
+12:48:22 #10 → stop | prefill 79 tok 0.18s (427 t/s) | gen 69 tok 0.68s (101.8 t/s) | 0.86s
+12:48:22 #11 ← chat 84 ctx, +84 new (0 cached)
+12:48:23 #11 → stop | prefill 84 tok 0.19s (440 t/s) | gen 48 tok 0.47s (102.1 t/s) | 0.66s
+12:48:23 #12 ← chat 103 ctx, +103 new (0 cached)
+12:48:23 #12 → stop | prefill 103 tok 0.20s (505 t/s) | gen 24 tok 0.23s (102.2 t/s) | 0.44s
+12:48:23 #13 ← chat 105 ctx, +105 new (0 cached)
+12:48:24 #13 → stop | prefill 105 tok 0.20s (515 t/s) | gen 23 tok 0.23s (102.1 t/s) | 0.43s
+12:48:24 #14 ← chat 115 ctx, +115 new (0 cached)
+12:48:24 #14 → stop | prefill 115 tok 0.21s (545 t/s) | gen 24 tok 0.24s (101.2 t/s) | 0.45s
+12:48:24 #15 ← chat 126 ctx, +126 new (0 cached)
+12:48:24 #15 → stop | prefill 126 tok 0.22s (570 t/s) | gen 13 tok 0.13s (101.9 t/s) | 0.35s
+12:48:24 #16 ← chat 113 ctx, +113 new (0 cached)
+12:48:25 #16 → stop | prefill 113 tok 0.21s (548 t/s) | gen 24 tok 0.23s (102.1 t/s) | 0.44s
+12:48:25 shutdown requested, cancelling in-flight requests and stopping workers

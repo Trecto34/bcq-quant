@@ -1,0 +1,2 @@
+assistant KL  A 0.0631  B 0.0539  A-B +0.0092  95% CI [+0.0076, +0.0110]  significant  (79 chunks; gate |d|>=0.005)
+raw KL  A 0.3022  B 0.2775  A-B +0.0246  95% CI [+0.0203, +0.0290]  significant  (120 chunks; gate |d|>=0.005)

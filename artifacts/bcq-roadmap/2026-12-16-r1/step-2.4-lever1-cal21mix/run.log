@@ -1,0 +1,10 @@
+13:12:58 START stats
+13:23:33 END stats rc=0
+13:23:33 START alloc
+13:23:35 END alloc rc=0
+exact total 13351920920 limit 13351920920
+13:23:37 START gptq
+13:55:31 END gptq rc=0
+13:55:31 START eval6
+14:06:38 END eval6 rc=0
+14:07:09 LEVER1_DONE

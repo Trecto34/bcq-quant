@@ -398,3 +398,13 @@ Per-token resident cost (10 full-attn layers, or 11 with MTP; includes `33 B/tok
 | **`short-v3`, MTP off, Q4/Q4** | `11.97 + 0.32 GiB` | `6.01 KiB` | **~180K** | **~270K–290K** |
 | **`short-v3`, MTP on, Q4/Q4** | `12.23 + 0.33 GiB` | `6.60 KiB` | **~120K–140K** | **~215K–230K** |
 | **`500k-v3` (if packed), MTP off, Q8/Q4** | `10.20 + 0.32 GiB` | `8.51 KiB` | **~320K** | **~400K–420K** *(~500K+ w/ Q4/Q4)* |
+
+## 9. Two Qwen4 sizes: BCQ-M default, BCQ-S kept (2026-12-17)
+
+- **BCQ-M becomes the default recipe** (`--preset bcq-m`): experts at 2.836 bpw, 12.434945 GiB resident with the
+  v3.0 bucketed head. It wins on both evaluators: torch eval6 assistant KL 0.0619 -> 0.0531 and p36 on the BC-250
+  0.0631 -> 0.0539 (paired 95% CI [+0.0076, +0.0110]), with equal pass@1 (1.0/1.0) and equal MTP-off decode speed.
+- **BCQ-S stays** (`--preset bcq-s`, the v3.0 recipe, unchanged) for long contexts: BCQ-M leaves only 218 MiB of
+  UMA free at a filled 131K context (BCQ-S 758 MiB) and decodes 9% slower there.
+- **Rejected:** adding cal21 rows to the cal4a calibration at the same size (assistant KL 0.0537, CI includes 0).
+- Receipts: `artifacts/bcq-roadmap/2026-12-16-r1/step-2.3-budget-12.5g/` and `step-2.4-lever1-cal21mix/`.

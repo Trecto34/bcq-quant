@@ -1,0 +1,84 @@
+/home/trecto/bcq/.venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+13:23:54 P4 layer 0: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:24:30 P4 alloc_v4b_l1_12p43g-l1 layer 0: 47s
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+13:26:20 P4 layer 1: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:28:34 P4 alloc_v4b_l1_12p43g-l1 layer 1: 244s
+13:28:52 P4 layer 2: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:29:24 P4 alloc_v4b_l1_12p43g-l1 layer 2: 51s
+13:29:39 P4 layer 3: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:30:09 P4 alloc_v4b_l1_12p43g-l1 layer 3: 45s
+13:30:21 P4 layer 4: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:30:52 P4 alloc_v4b_l1_12p43g-l1 layer 4: 43s
+13:31:02 P4 layer 5: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:31:33 P4 alloc_v4b_l1_12p43g-l1 layer 5: 41s
+13:31:43 P4 layer 6: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:32:14 P4 alloc_v4b_l1_12p43g-l1 layer 6: 41s
+13:32:25 P4 layer 7: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:32:55 P4 alloc_v4b_l1_12p43g-l1 layer 7: 41s
+13:33:05 P4 layer 8: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:33:35 P4 alloc_v4b_l1_12p43g-l1 layer 8: 40s
+13:33:46 P4 layer 9: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:34:16 P4 alloc_v4b_l1_12p43g-l1 layer 9: 41s
+13:34:27 P4 layer 10: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:34:59 P4 alloc_v4b_l1_12p43g-l1 layer 10: 43s
+13:35:10 P4 layer 11: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:35:40 P4 alloc_v4b_l1_12p43g-l1 layer 11: 41s
+13:35:51 P4 layer 12: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:36:21 P4 alloc_v4b_l1_12p43g-l1 layer 12: 41s
+13:36:33 P4 layer 13: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:37:03 P4 alloc_v4b_l1_12p43g-l1 layer 13: 42s
+13:37:14 P4 layer 14: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:37:46 P4 alloc_v4b_l1_12p43g-l1 layer 14: 42s
+13:37:56 P4 layer 15: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:38:26 P4 alloc_v4b_l1_12p43g-l1 layer 15: 40s
+13:38:36 P4 layer 16: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:39:07 P4 alloc_v4b_l1_12p43g-l1 layer 16: 40s
+13:39:17 P4 layer 17: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:39:48 P4 alloc_v4b_l1_12p43g-l1 layer 17: 41s
+13:40:01 P4 layer 18: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:40:32 P4 alloc_v4b_l1_12p43g-l1 layer 18: 44s
+13:40:42 P4 layer 19: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:41:13 P4 alloc_v4b_l1_12p43g-l1 layer 19: 41s
+13:41:23 P4 layer 20: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:41:53 P4 alloc_v4b_l1_12p43g-l1 layer 20: 40s
+13:42:02 P4 layer 21: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:42:31 P4 alloc_v4b_l1_12p43g-l1 layer 21: 39s
+13:42:41 P4 layer 22: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:43:12 P4 alloc_v4b_l1_12p43g-l1 layer 22: 40s
+13:43:22 P4 layer 23: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:43:51 P4 alloc_v4b_l1_12p43g-l1 layer 23: 39s
+13:44:01 P4 layer 24: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:44:31 P4 alloc_v4b_l1_12p43g-l1 layer 24: 40s
+13:44:41 P4 layer 25: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:45:12 P4 alloc_v4b_l1_12p43g-l1 layer 25: 41s
+13:45:22 P4 layer 26: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:45:53 P4 alloc_v4b_l1_12p43g-l1 layer 26: 41s
+13:46:04 P4 layer 27: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:46:36 P4 alloc_v4b_l1_12p43g-l1 layer 27: 43s
+13:46:46 P4 layer 28: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:47:18 P4 alloc_v4b_l1_12p43g-l1 layer 28: 42s
+13:47:29 P4 layer 29: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:47:59 P4 alloc_v4b_l1_12p43g-l1 layer 29: 42s
+13:48:10 P4 layer 30: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:48:42 P4 alloc_v4b_l1_12p43g-l1 layer 30: 42s
+13:48:52 P4 layer 31: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:49:23 P4 alloc_v4b_l1_12p43g-l1 layer 31: 42s
+13:49:33 P4 layer 32: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:50:06 P4 alloc_v4b_l1_12p43g-l1 layer 32: 43s
+13:50:18 P4 layer 33: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:50:51 P4 alloc_v4b_l1_12p43g-l1 layer 33: 45s
+13:51:02 P4 layer 34: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:51:35 P4 alloc_v4b_l1_12p43g-l1 layer 34: 45s
+13:51:48 P4 layer 35: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:52:19 P4 alloc_v4b_l1_12p43g-l1 layer 35: 44s
+13:52:32 P4 layer 36: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:53:03 P4 alloc_v4b_l1_12p43g-l1 layer 36: 44s
+13:53:18 P4 layer 37: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:53:48 P4 alloc_v4b_l1_12p43g-l1 layer 37: 45s
+13:54:01 P4 layer 38: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:54:33 P4 alloc_v4b_l1_12p43g-l1 layer 38: 45s
+13:54:45 P4 layer 39: mlp_cache=pinned 1.68 GiB + chunk 0.53 GiB
+13:55:17 P4 alloc_v4b_l1_12p43g-l1 layer 39: 44s
+13:55:27 P4 alloc_v4b_l1_12p43g-l1: KLD 0.1439 non_chat_kld 0.1040 p99 2.112 top1 0.879

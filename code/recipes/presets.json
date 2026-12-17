@@ -1,0 +1,13 @@
+{
+  "_doc": "bcq_quant.py --preset NAME: subcommand defaults for Qwen4-35B-A3B (explicit flags still win). Byte targets assume the v3.0 trunk (1,594,084,632 B) and the 72,700-row hb995ml995 head (337,664,000 B). Corpus, PLE and head bucketing are separate steps (see README).",
+  "bcq-m": {
+    "notes": "Default. Step 2.3 (step23r): 12.434945 GiB resident on BC-250 (13,351,920,920 B), eval6 assistant KL 0.0531.",
+    "alloc": {"bpw": 2.836164, "name": "alloc_bcq_m", "ladder": "pv2,pv25,pv3,nf4b", "scales": "u8", "lam": 0.60, "alpha": 0.70},
+    "gptq": {"alloc": "alloc_bcq_m", "bs": 2, "scales": "u8", "cb": "gauss"}
+  },
+  "bcq-s": {
+    "notes": "v3.0 release recipe (v4a-cal4a-u8), unchanged: 11.811837 GiB resident with the same head, eval6 assistant KL 0.0619.",
+    "alloc": {"bpw": 2.67, "name": "alloc_bcq_s", "ladder": "pv2,pv25,pv3,nf4b", "scales": "u8", "lam": 0.60, "alpha": 0.70},
+    "gptq": {"alloc": "alloc_bcq_s", "bs": 2, "scales": "u8", "cb": "gauss"}
+  }
+}

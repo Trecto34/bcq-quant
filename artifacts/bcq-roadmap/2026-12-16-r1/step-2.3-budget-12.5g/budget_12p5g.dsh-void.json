@@ -1,0 +1,78 @@
+{
+ "baseline": {
+  "assistant_kl": 0.061921,
+  "ci95": [
+   0.057055,
+   0.067049
+  ],
+  "all6_kl": 0.2996,
+  "wikitext2_ppl": 6.761856,
+  "resident_gib": 11.978,
+  "breakdown_bytes": {
+   "trunk": 1594084632,
+   "experts": 10751115264,
+   "lm_head_q8r": 516505600,
+   "total": 12861705496
+  }
+ },
+ "head_bucket": {
+  "full_q8r_bytes": 516505600,
+  "full_q8r_mib": 492.58,
+  "bucketed_bytes": 337664000,
+  "bucketed_mib": 322.02,
+  "hot_rows": 72700,
+  "cold_rows": 175620,
+  "hot_mib": 144.21,
+  "cold_mib": 176.86,
+  "perm_mib": 0.95,
+  "delta_bytes": 178841600,
+  "delta_mib": 170.56,
+  "hot_mass": 0.995,
+  "source": "bcq_pack_head_bucket.py with 99.5% teacher mass + multilingual extra-hot rows"
+ },
+ "baseline_with_bucketed_head_bytes": 12682863896,
+ "baseline_with_bucketed_head_gib": 11.8118,
+ "target_gib": 12.5,
+ "target_bytes": 13421772800,
+ "expert_budget_bytes": 11490024168,
+ "expert_budget_gib": 10.7009,
+ "reinvested_bytes": 738908904,
+ "reinvested_mib": 704.68,
+ "required_expert_bpw": 2.85358,
+ "alloc": {
+  "name": "alloc_v4b_step23_12p5g",
+  "bpw_experts": 2.853499348958333,
+  "counts": {
+   "pv2": 4778,
+   "pv25": 4180,
+   "pv3": 8828,
+   "nf4b": 2694
+  },
+  "pred_obj": 0.14995095231911326,
+  "summary": {
+   "gu_bpw": 2.804052734375,
+   "dn_bpw": 2.952392578125,
+   "early_bpw": 2.8965169270833333,
+   "late_bpw": 2.8104817708333334,
+   "min_layer_bpw": 2.5481770833333335,
+   "max_layer_bpw": 2.9375
+  },
+  "experts_bytes": 11489705984,
+  "resident_total_bytes": 13421454616.0,
+  "resident_gib": 12.4997
+ },
+ "codec_diff": {
+  "pv2": -1842,
+  "pv25": -1229,
+  "pv3": 1827,
+  "nf4b": 1244
+ },
+ "baseline_counts": {
+  "pv2": 6620,
+  "pv25": 5409,
+  "pv3": 7001,
+  "nf4b": 1450
+ },
+ "baseline_pred_obj": 0.1947983696121956,
+ "baseline_bpw": 2.6699869791666666
+}

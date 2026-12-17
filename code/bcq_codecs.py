@@ -245,6 +245,8 @@ def gptq(W, H, codec, grp, cb=None, damp=0.08, block=128):
     # A cold or rank-deficient expert can stay non-PD at its adaptive damping (real failure: layer 13 of the
     # v4a-cal4a u8 alloc, leading minor 1089). Escalate damping only on the offending batch elements, up to
     # 1000x, and symmetrize first; the heavy damping only softens GPTQ for that expert, it never corrupts others.
+    # a corrupted H (NaN/Inf) must fail loudly, not be 'fixed' by damping escalation
+    assert torch.isfinite(H).all(), f'gptq: non-finite H for experts {(~torch.isfinite(H)).flatten(1).any(1).nonzero().flatten().tolist()}'
     L, info = torch.linalg.cholesky_ex(H)
     if info.any():
         bad = info != 0

@@ -1185,7 +1185,7 @@ def cmd_gptq(a):
         bg.save(f'{outdir}/layer{L:02d}.pt', packed)
         lm.unload_layer(L)
         stream_snap = {k: list(v) for k, v in S.h.items()}
-        bg.save(f'{S.ckdir}/streams.pt', stream_fn=lambda: S.save(L + 1, stream_snap))
+        bg.save(f'{S.ckdir}/streams.pt', stream_fn=lambda L=L, snap=stream_snap: S.save(L + 1, snap))  # bind now: runs on the bg thread after L advances
         log(f'P4 {tag} layer {L}: {time.time() - t0:.0f}s{extra}')
     bg.flush()
     bg.close()
@@ -1495,7 +1495,7 @@ def cmd_polish(a):
         del h_pre, t_pre, id_pre
         lm.unload_layer(L)
         stream_snap = {k: list(v) for k, v in S.h.items()}
-        bg.save(f'{S.ckdir}/streams.pt', stream_fn=lambda: S.save(L + 1, stream_snap))
+        bg.save(f'{S.ckdir}/streams.pt', stream_fn=lambda L=L, snap=stream_snap: S.save(L + 1, snap))  # bind now: runs on the bg thread after L advances
         log(f'P5 layer {L}: val {val_before:.5f} -> {val_after:.5f} ({"KEEP" if keep else "REVERT"}, {time.time() - t0:.0f}s)')
     bg.flush()
     bg.close()
@@ -2076,6 +2076,13 @@ def main():
     s.add_argument('--ov-margin', type=float, default=0.0005,
                    help='keep a layer only if held-out q8r weighted overlap beats P4 by this much')
     s.add_argument('--layers', default=None, help='A:B layer range (smoke test); default all layers')
+    presets = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'recipes', 'presets.json')))
+    p.add_argument('--preset', default='bcq-m', choices=sorted(k for k in presets if not k.startswith('_')),
+                   help='alloc/gptq defaults from recipes/presets.json (explicit flags override)')
+    pre, _ = p.parse_known_args()
+    for cmd, defaults in presets[pre.preset].items():
+        if cmd in sp.choices:
+            sp.choices[cmd].set_defaults(**defaults)
     a = p.parse_args()
     if a.cmd == 'corpus' and a.out is None:
         a.out = a.work

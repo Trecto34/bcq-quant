@@ -443,3 +443,37 @@ Packs built since, each against its own BF16 teacher:
   accepted less often. Swift and Fable-5 keep ~57–59%.
 - **Inkling-2-Mini** is a 24-physical-layer looped MoE (48 effective layers at T=3, 84 at T=6). At T=6:
   398.7 t/s prefill, 43.8 t/s decode. Its pipeline is `code/bcq_inkling2.py`.
+
+## BCQ-M vs BCQ-S (Step 2.3 + BC-250 gate, 2026-12-17)
+
+BCQ-M spends the room under 12.5 GiB on experts: alloc `--bpw 2.836164` (pv2 4930 / pv25 4293 / pv3 8709 /
+nf4b 2548), same `cal4a` P1 stats, same GPTQ flags and the same shipped 72,700-row `hb995ml995` head as v3.0.
+Both packs ran on the BC-250 with the identical head file, q8_0 PLE and MTP, `q36-port` @ b329f43.
+Receipts: `artifacts/bcq-roadmap/2026-12-16-r1/step-2.3-budget-12.5g/` (`OUTPUT.md`, `BC250_GATE.md`).
+
+| | BCQ-S (v3.0 experts) | BCQ-M (step23r) |
+|---|---:|---:|
+| expert bpw | 2.670 | 2.836 |
+| resident (exact) | 11.811837 GiB | 12.434945 GiB (13,351,920,920 B) |
+| eval6 assistant KL (torch) | 0.0619 | **0.0531** (paired 95% CI of the gain [+0.0069, +0.0107]) |
+| eval6 all six domains KL | 0.2996 | 0.2752 |
+| WikiText-2 PPL (eval6 prose, BF16 6.543) | 6.762 | 6.702 |
+| **p36 on BC-250**: eval6 assistant KL | 0.0631 | **0.0539** (paired 95% CI of the gain [+0.0076, +0.0110]) |
+| p36: assistant top-1 / top-5 | 92.91% / 99.76% | 93.55% / 99.80% |
+| p36: all six domains KL / top-1 | 0.3022 / 86.98% | 0.2775 / 87.73% |
+| p36: WikiText-2 PPL | 6.783 | 6.696 |
+| pass@1 QA / generation | 1.0 / 1.0 | 1.0 / 1.0 |
+| 2K decode, MTP off (median of 3) | 100.9 t/s | 100.1 t/s |
+| decode, MTP d5, mean of 2K/4K/6K/8K | 132.3 t/s | 132.0 t/s |
+| 32K (alloc 65,536) decode, 2 reps | 80.1, 87.5 t/s | 82.4, 76.8 t/s |
+| 131K filled: prefill / decode | 875.8 / 78.1 t/s | 851.8 / 70.9 t/s |
+| min free UMA (MemAvailable) at 2K / 32K / 131K | 1,834 / 1,503 / 758 MiB | 1,222 / 874 / 218 MiB |
+
+Every eval6 domain improves (tools 0.7090 → 0.6656, chat 0.1378 → 0.1163, prose 0.1988 → 0.1624). MTP speed on a
+single prompt swings with draft acceptance (2K: 161 vs 127 t/s; 4K: 108 vs 139 t/s), so only the mean over
+frontiers is comparable. The cost is 620 MiB less free UMA: at 131K BCQ-M has 218 MiB left and 71% more PLE page
+faults, so BCQ-S stays the long-context choice.
+
+A calibration lever on top (cal4a + 36 cal21 rows for P1 and GPTQ, same bytes) did not pass: assistant KL 0.0537 vs
+0.0531, paired CI [-0.0023, +0.0012]; all-6 CI [-0.0014, +0.0096]. It shifted quality between domains (tools/chat
+better, code/math slightly worse). Receipt: `artifacts/bcq-roadmap/2026-12-16-r1/step-2.4-lever1-cal21mix/DECISION.md`.

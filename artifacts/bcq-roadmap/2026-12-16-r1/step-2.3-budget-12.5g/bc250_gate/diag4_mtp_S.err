@@ -1,0 +1,20 @@
+p36: timestamps period_ns=10.000000 computeAndGraphics=1 valid_bits=64 queue_family=0 (graphics fallback) ace=0
+p36: Vulkan device AMD BC-250 (RADV GFX1013), 15.34 GiB UMA
+p36: Vulkan generic backend, BC-250 fast path, subgroup 64
+p36: accumulate: q6k=f16 q8mm=f16 moe_gu=f16 moe_down=f16 kquant=f16 iq3xxs=f16 iq3s=f16 iq4xs=f16 extra=f16 q8out32=f16 ink_gemm=f16 ink_gate=f16
+p36: Vulkan queue family 0: graphics fallback (1 queue exposed)
+p36: BCQ bucketed lm_head: 72700 hot q8r + 175620 cold nf4b rows
+p36: BCQ MTP loaded: /home/server/bcq-models/qwen4-35b-bcq-s/mtp.safetensors (259.6 MiB GPU weights, draft=5, margin=1.00)
+p36: BCQ PLE n-gram table mapped (q8_0): 160003584 rows (20.27 GiB, CPU mmap)
+p36: BCQ model loaded: qwen4-35b-bcq-s (12.06 GiB GPU weights + 6.6 MiB raw arena in 19.57s)
+p36-bench: context buffers 368.96 MiB (scratch=237.08 MiB, raw=69.06 MiB, compressed=62.81 MiB, ctx=8704, backend=vulkan, prefill_chunk=1024, raw_kv_rows=8704, compressed_kv_rows=0)
+p36: GDN recurrent state f16 (default)
+p36-bench: spec calls=32 accepted=104 avg=3.250
+p36-bench: spec frontier=2048 calls=39 avg=3.282 histogram=1:5,2:4,3:5,4:25,5:0,6:0,7:0,8:0,9:0,10:0,11:0,12:0,13:0,14:0,15:0,16:0,17:0
+p36-bench: spec calls=32 accepted=57 avg=1.781
+p36-bench: spec calls=64 accepted=125 avg=1.953
+p36-bench: spec frontier=4096 calls=66 avg=1.939 histogram=1:32,2:16,3:8,4:10,5:0,6:0,7:0,8:0,9:0,10:0,11:0,12:0,13:0,14:0,15:0,16:0,17:0
+p36-bench: spec calls=32 accepted=72 avg=2.250
+p36-bench: spec frontier=6144 calls=46 avg=2.783 histogram=1:12,2:4,3:12,4:18,5:0,6:0,7:0,8:0,9:0,10:0,11:0,12:0,13:0,14:0,15:0,16:0,17:0
+p36-bench: spec calls=32 accepted=46 avg=1.438
+p36-bench: spec frontier=8192 calls=60 avg=2.133 histogram=1:28,2:12,3:4,4:16,5:0,6:0,7:0,8:0,9:0,10:0,11:0,12:0,13:0,14:0,15:0,16:0,17:0

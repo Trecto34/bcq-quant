@@ -1,0 +1,101 @@
+/home/trecto/bcq/.venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+10:13:23 P4 layer 0: mlp_cache=pinned 1.11 GiB + chunk 0.53 GiB
+10:13:56 P4 alloc_v4b_step23_12p5g-step23 layer 0: 42s
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+10:15:01 P4 layer 1: mlp_cache=pinned 1.11 GiB + chunk 0.53 GiB
+10:15:44 P4 alloc_v4b_step23_12p5g-step23 layer 1: 108s
+10:15:51 P4 layer 2: mlp_cache=pinned 1.11 GiB + chunk 0.53 GiB
+10:16:18 P4 alloc_v4b_step23_12p5g-step23 layer 2: 35s
+10:16:25 P4 layer 3: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:16:51 P4 alloc_v4b_step23_12p5g-step23 layer 3: 32s
+10:16:57 P4 layer 4: mlp_cache=pinned 1.11 GiB + chunk 0.53 GiB
+10:17:25 P4 alloc_v4b_step23_12p5g-step23 layer 4: 34s
+10:17:31 P4 layer 5: mlp_cache=pinned 1.11 GiB + chunk 0.53 GiB
+10:17:57 P4 alloc_v4b_step23_12p5g-step23 layer 5: 32s
+10:18:03 P4 layer 6: mlp_cache=pinned 1.11 GiB + chunk 0.53 GiB
+10:18:30 P4 alloc_v4b_step23_12p5g-step23 layer 6: 33s
+10:18:37 P4 layer 7: mlp_cache=pinned 1.11 GiB + chunk 0.53 GiB
+10:19:04 P4 alloc_v4b_step23_12p5g-step23 layer 7: 34s
+10:19:10 P4 layer 8: mlp_cache=pinned 1.11 GiB + chunk 0.53 GiB
+10:19:38 P4 alloc_v4b_step23_12p5g-step23 layer 8: 34s
+10:19:45 P4 layer 9: mlp_cache=pinned 1.11 GiB + chunk 0.53 GiB
+10:20:12 P4 alloc_v4b_step23_12p5g-step23 layer 9: 34s
+10:20:18 P4 layer 10: mlp_cache=pinned 1.11 GiB + chunk 0.53 GiB
+10:20:45 P4 alloc_v4b_step23_12p5g-step23 layer 10: 34s
+10:20:52 P4 layer 11: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+Traceback (most recent call last):
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/bcq_quant.py", line 2092, in <module>
+    main()
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/bcq_quant.py", line 2083, in main
+    globals()['cmd_' + a.cmd](a)
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/bcq_quant.py", line 1134, in cmd_gptq
+    Q, pk = quant_tensor(W3, codec, rotate, L, H=Hx[si - e0], cb=cb, damp=damp_sel,
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/bcq_quant.py", line 712, in quant_tensor
+    Q, codes, sc = C.gptq(W, Hb, codec, grp, cb, damp=db)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/bcq_codecs.py", line 259, in gptq
+    Hinv = torch.cholesky_inverse(L)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 336.00 MiB. GPU 0 has a total capacity of 9.66 GiB of which 191.44 MiB is free. Process 2564 has 253.84 MiB memory in use. Including non-PyTorch memory, this process has 8.16 GiB memory in use. Of the allocated memory 7.27 GiB is allocated by PyTorch, and 636.48 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
+10:21:28 resume from layer 12
+/home/trecto/bcq/.venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+10:21:35 P4 layer 12: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:22:08 P4 alloc_v4b_step23_12p5g-step23 layer 12: 40s
+10:22:15 P4 layer 13: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:22:43 P4 alloc_v4b_step23_12p5g-step23 layer 13: 35s
+10:22:50 P4 layer 14: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:23:18 P4 alloc_v4b_step23_12p5g-step23 layer 14: 35s
+10:23:25 P4 layer 15: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:23:51 P4 alloc_v4b_step23_12p5g-step23 layer 15: 33s
+10:23:58 P4 layer 16: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:24:26 P4 alloc_v4b_step23_12p5g-step23 layer 16: 34s
+10:24:32 P4 layer 17: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:24:59 P4 alloc_v4b_step23_12p5g-step23 layer 17: 33s
+10:25:05 P4 layer 18: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:25:34 P4 alloc_v4b_step23_12p5g-step23 layer 18: 35s
+10:25:41 P4 layer 19: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:26:09 P4 alloc_v4b_step23_12p5g-step23 layer 19: 35s
+10:26:15 P4 layer 20: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:26:43 P4 alloc_v4b_step23_12p5g-step23 layer 20: 35s
+10:26:49 P4 layer 21: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:27:17 P4 alloc_v4b_step23_12p5g-step23 layer 21: 34s
+10:27:24 P4 layer 22: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:27:53 P4 alloc_v4b_step23_12p5g-step23 layer 22: 37s
+10:28:00 P4 layer 23: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:28:27 P4 alloc_v4b_step23_12p5g-step23 layer 23: 34s
+10:28:34 P4 layer 24: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:29:03 P4 alloc_v4b_step23_12p5g-step23 layer 24: 36s
+10:29:10 P4 layer 25: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:29:38 P4 alloc_v4b_step23_12p5g-step23 layer 25: 35s
+10:29:45 P4 layer 26: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:30:14 P4 alloc_v4b_step23_12p5g-step23 layer 26: 36s
+10:30:20 P4 layer 27: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:30:47 P4 alloc_v4b_step23_12p5g-step23 layer 27: 34s
+10:30:54 P4 layer 28: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:31:24 P4 alloc_v4b_step23_12p5g-step23 layer 28: 37s
+10:31:31 P4 layer 29: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:31:58 P4 alloc_v4b_step23_12p5g-step23 layer 29: 34s
+10:32:04 P4 layer 30: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:32:32 P4 alloc_v4b_step23_12p5g-step23 layer 30: 33s
+10:32:38 P4 layer 31: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:33:05 P4 alloc_v4b_step23_12p5g-step23 layer 31: 34s
+10:33:12 P4 layer 32: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:33:41 P4 alloc_v4b_step23_12p5g-step23 layer 32: 36s
+10:33:48 P4 layer 33: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:34:17 P4 alloc_v4b_step23_12p5g-step23 layer 33: 36s
+10:34:24 P4 layer 34: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:34:53 P4 alloc_v4b_step23_12p5g-step23 layer 34: 36s
+10:35:00 P4 layer 35: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:35:27 P4 alloc_v4b_step23_12p5g-step23 layer 35: 34s
+10:35:34 P4 layer 36: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:36:02 P4 alloc_v4b_step23_12p5g-step23 layer 36: 35s
+10:36:09 P4 layer 37: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:36:35 P4 alloc_v4b_step23_12p5g-step23 layer 37: 32s
+10:36:42 P4 layer 38: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:37:09 P4 alloc_v4b_step23_12p5g-step23 layer 38: 34s
+10:37:15 P4 layer 39: mlp_cache=cuda 1.11 GiB + chunk 0.53 GiB
+10:37:41 P4 alloc_v4b_step23_12p5g-step23 layer 39: 32s
+10:37:50 P4 alloc_v4b_step23_12p5g-step23: KLD 0.2478 non_chat_kld 0.1488 p99 3.672 top1 0.848
