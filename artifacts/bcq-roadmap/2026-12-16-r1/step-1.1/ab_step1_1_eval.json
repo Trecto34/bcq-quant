@@ -1,0 +1,65 @@
+{
+  "step": "1.1",
+  "baseline": {
+    "name": "v4a-cal4a-u8 (official frozen eval6 baseline)",
+    "eval6_assistant_kl": 0.061921,
+    "eval6_assistant_kl_ci95": [
+      0.057055,
+      0.067049
+    ],
+    "eval6_assistant_kl_ci_width": 0.009994,
+    "eval6_all6_overall_kl": 0.2996,
+    "wikitext2_ppl": 6.761856,
+    "pass@1": {
+      "qa_score": 1.0,
+      "generation_pass@1": 1.0,
+      "code_pass@1": 1.0,
+      "tool_pass@1": 1.0,
+      "source": "step-0.2"
+    }
+  },
+  "candidate": {
+    "name": "v4a-cal4a-u8 + qronos_retract (alpha=1.0)",
+    "flags": "gptq --alloc alloc_v4a_cal4a_u8 --scales u8 --cb gauss --qronos-retract",
+    "qdir": "/home/trecto/bcq/work-cal4a/q_alloc_v4a_cal4a_u8-step11q",
+    "eval6_assistant_kl": 0.06265413059920859,
+    "eval6_all6_overall_kl": 0.30104,
+    "eval6_prose_ppl": 6.737364340142097,
+    "eval6_prose_bf16_ppl": 6.5433816445509665,
+    "corpus_eval_32rows_kld_mean": 0.15231090784072876,
+    "corpus_eval_32rows_non_chat_kld": 0.11734330654144287,
+    "nan_count": 0,
+    "oom": false,
+    "pass@1": {
+      "status": "not_run_disqualified",
+      "reason": "eval6 assistant KL 0.062654 vs baseline 0.061921, delta -0.000733, 95% CI [-0.0025,+0.0011] includes 0 and |delta| < 0.005 gate; candidate disqualified before BC-250 packing/pass@1 per early-disqualification request"
+    }
+  },
+  "paired_ci_vs_official_baseline": {
+    "metric": "assistant-turn eval6 KL (79 chunks, 47,398 tokens)",
+    "A_baseline": 0.061921,
+    "B_candidate": 0.062654,
+    "A_minus_B": -0.000733,
+    "ci95": [
+      -0.0025,
+      0.0011
+    ],
+    "min_delta_gate": 0.005,
+    "verdict": "noise / below gate",
+    "note": "ci.py prints rounded values; exact assistant KL recomputed from dumps with same mask"
+  },
+  "comparison_details": {
+    "regenerated_baseline_step11b_corpus_kld_mean": 0.15452346205711365,
+    "regenerated_baseline_step11b_corpus_non_chat_kld": 0.11880431324243546,
+    "local_corpus_proxy_candidate_vs_step11b_delta_kld": -0.00221255421638489,
+    "conclusion": "Small local corpus proxy improvement did not replicate on full eval6 assistant KL; no statistically supported improvement beyond 0.005 gate."
+  },
+  "gate": {
+    "approved": false,
+    "reasons": [
+      "eval6 assistant KL delta -0.000733 within noise (CI includes 0) and below |delta|>=0.005 gate",
+      "no statistically supported improvement over baseline",
+      "pass@1 on candidate not run because candidate disqualified before BC-250 stage"
+    ]
+  }
+}

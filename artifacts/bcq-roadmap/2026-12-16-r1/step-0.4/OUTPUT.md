@@ -1,0 +1,29 @@
+# Step 0.4 — Output
+
+- Observed Metrics (BC-250 Vulkan `p36-bench` / `p36-eval` / `p36-server`, model `/home/server/bcq-models/qwen4-35b-bcq-v4a-cal4a-u8`, all 40 BCQ layers):
+  - Resident footprint: **11.97 GiB GPU weights** (`< 12.0 GiB` target) + 6.5 MiB raw arena; q8 PLE host mmap 20.27 GiB; ctx buffers 348.77 MiB @ctx 8192 / 916.65 MiB @ctx 65536. `vram_ok` equivalent: 11.97 GiB resident < 12.0 GiB; UMA min available during 2K/4K bench **1,818.64 MiB** (1,862,292 kB) on 15,201 MiB total; no OOM/Vulkan allocation error, no NaN/Inf reports.
+  - Model load time: **19.36 s** (bench), **19.18 s** (server).
+  - Prefill / decode throughput (p36-bench, all layers):
+    - ctx 2048: prefill **1,269.31 t/s**, decode **96.47 t/s** (64 gen tokens)
+    - ctx 4096: prefill **1,227.83 t/s**, decode **97.04 t/s** (64 gen tokens)
+    - ctx 32768: prefill **1,121.54 t/s**, decode **66.69 t/s** (16 gen tokens; ctx-alloc 65536, 916.65 MiB KV buffers)
+  - `p36-eval hard-smoke` (`--ctx 2048 --plain --nothink`):
+    - `--tokens 1024` full-budget run: **7/12 passed, 3 failed, 2 incomplete** (incomplete cases budget-limited at 1024 tokens; 00h:00m runtime). Per-case states captured in `e2e_40layer_eval_1024.log`.
+    - `--tokens 256` short run: 3/12 passed, 1 failed, 8 incomplete (listed as budget-limited; not comparable quality).
+  - Pass@1 regression gate (Step 0.2 suite, same pack): QA **6/6 = 1.0**, generation pass@1 **10/10 = 1.0** (code 5/5, tool 5/5), loop_rate **0.0**, truncation_rate **0.0**, mean completion tokens 21.438, harness_errors **0**.
+  - `Streams.save` note: `bcq_eval6.py` async `Streams.save(L+1)` is exercised by the PC torch eval path; this worktree has no GPU (`torch.cuda.is_available()=False`), so the 40-layer e2e validation here is the PreonStar BC-/Vulkan runtime full-model run (no PC checkpoint save produced). No weight/state corruption observed; server exited cleanly.
+- Generated Artifacts:
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-0.4/e2e_40layer_telemetry.json`
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-0.4/e2e_40layer_eval.json`
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-0.4/p36_bench_2k_4k.csv`, `p36_bench_32k.csv`
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-0.4/e2e_40layer_eval.log`, `e2e_40layer_eval_trace.txt`, `e2e_40layer_eval_1024.log`, `e2e_40layer_eval_1024_trace.txt`
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-0.4/pass1_eval.json`, `pass1_raw.json`
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-0.4/PLAN.md`, `OUTPUT.md`, `DECISION.md`
+- Disk / Runtime:
+  - Remote `/dev/nvme0n1p2` free ~32 GiB before/after (86% used). Local artifacts < 1 MiB.
+  - All runs on BC-250 via SSH; no local model inference; server/bench/eval processes stopped after runs.
+- Anomalies / Notes:
+  - One earlier `p36-bench` memory-sampler run failed with RADV buffer allocation (`size 273678336 bytes`) because a previous `p36-bench` process was still resident and exhausted UMA; after waiting for cleanup, clean 2K/4K bench and 32K runs passed with no errors. The failed sampler output is not used for metrics; it confirms the need to keep only one resident model process at a time.
+  - `p36-bench` prompt initially had too few tokens for `--ctx-max 4096`; regenerated long prompt and reran successfully.
+  - `p36-eval hard-smoke` 256-token run had 8 `INCOMPLETE` states; 1024-token run reduced incompletes to 2 and passed 7/12. Both traces preserved.
+  - No commits/pushes; worktree files remain untracked as in prior steps.

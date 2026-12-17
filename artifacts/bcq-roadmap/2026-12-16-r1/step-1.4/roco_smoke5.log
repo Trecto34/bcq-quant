@@ -1,0 +1,7 @@
+/home/trecto/bcq/.venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+22:16:18   RoCo L0 step 10: loss 0.000211 val ov 0.9760 kl 0.00001 (best 0.9838 @0)
+22:16:19   RoCo L0 step 20: loss 0.000108 val ov 0.9794 kl 0.00001 (best 0.9838 @0)
+22:16:20   RoCo L0 step 30: loss 0.000091 val ov 0.9813 kl 0.00000 (best 0.9838 @0)
+22:16:20 RoCo layer 0: ov 0.9838 -> 0.9838, KLtop8 0.00000 -> 0.00000, ROLLBACK, 7s, peak 5.3 GiB
+22:16:20 RoCo step14roco_smoke: kept 0/1 layers

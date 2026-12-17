@@ -1,0 +1,118 @@
+{
+ "corpus": "/home/trecto/bcq/work-cal4a/cal21.pt",
+ "rows": 124,
+ "len": 2048,
+ "total_tokens": 253952,
+ "n_train": 108,
+ "n_val": 16,
+ "tokens_per_language": {
+  "en": 186368,
+  "pt": 67584
+ },
+ "tokens_per_domain": {
+  "chat": 81920,
+  "agentic": 22528,
+  "tools": 26624,
+  "general": 30720,
+  "code": 65536,
+  "math": 26624
+ },
+ "share_per_language": {
+  "en": 0.7339,
+  "pt": 0.2661
+ },
+ "share_per_domain": {
+  "chat": 0.3226,
+  "agentic": 0.0887,
+  "tools": 0.1048,
+  "general": 0.121,
+  "code": 0.2581,
+  "math": 0.1048
+ },
+ "sha1_rows": "11d9cd2cc3fd",
+ "dedupe": {
+  "exact_duplicate_rows": 0,
+  "rows_with_50pct_containment": 0
+ },
+ "contamination": {
+  "eval6": "/home/trecto/bcq/eval6/eval6.tokens.bin",
+  "max_run": 93,
+  "rows_over_max_run": 0,
+  "mean_shared_64shingle_frac": 0.0015,
+  "max_shared_64shingle_frac": 0.0151,
+  "rows_over_shingle_frac": 0,
+  "shared_32_shingles": 1720,
+  "shingles": 250108
+ },
+ "gate": {
+  "max_run": 128,
+  "max_shingle_frac": 0.2
+ },
+ "meta": {
+  "sources": [
+   [
+    "chat",
+    "HuggingFaceH4/ultrachat_200k",
+    "default",
+    "train_sft"
+   ],
+   [
+    "agentic",
+    "nebius/SWE-agent-trajectories",
+    "default",
+    "train"
+   ],
+   [
+    "tools",
+    "NousResearch/hermes-function-calling-v1",
+    "func_calling",
+    "train"
+   ],
+   [
+    "chat",
+    "dominguesm/Canarim-Instruct-PTBR-Dataset",
+    "default",
+    "train"
+   ],
+   [
+    "general",
+    "wikimedia/wikipedia",
+    "20231101.pt",
+    "train"
+   ],
+   [
+    "code",
+    "iamtarun/python_code_instructions_18k_alpaca",
+    "default",
+    "train"
+   ],
+   [
+    "code",
+    "bigcode/self-oss-instruct-sc2-exec-filter-50k",
+    "default",
+    "train"
+   ],
+   [
+    "math",
+    "open-r1/OpenR1-Math-220k",
+    "default",
+    "train"
+   ],
+   [
+    "general",
+    "wikimedia/wikipedia",
+    "20231101.en",
+    "train"
+   ]
+  ],
+  "n_train": 108,
+  "n_val": 16,
+  "len": 2048,
+  "val_frac": 0.125,
+  "max_run": 128,
+  "max_shingle_frac": 0.2,
+  "dedup_dropped": 4,
+  "kept_max_run": 93,
+  "kept_shingle_frac": 0.0015256891067085372
+ }
+}

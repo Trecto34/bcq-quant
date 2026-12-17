@@ -1,0 +1,16 @@
+# Step 1.2 — Evaluate ThinQuant Subspace Rotations vs. Fixed WHT-32
+
+## PLAN
+- Baseline Commit / Artifact: repo commit `9ee6e3cc61b247b4347acfa015a61425ff71aa76`; baseline quantization path is `v4a-cal4a-u8` / fixed random-sign WHT-32 (`C.rot` in `code/bcq_codecs.py`); Step 1.1 was REJECTED (Qronos retraction disabled), so baseline remains `v4a-cal4a-u8` with official eval6 assistant KL `0.061921` and Step 0.2 pass@1 QA/generation `1.0/1.0`. Reference: ThinQuant arXiv:2609.36120v1 (Algorithm 1 selection + eqs 8/24–28 thin ADMM Stiefel rotation).
+- Target Footprint & Hardware Constraints: RTX 3080 10 GB; probe peak CUDA must stay `< 10.0 GiB`; rotation state (selected activations/QR/ADMM factors + full completion) target budget `<= 0.51 GiB`; calibration+optimization wall time target `<= 120 s` for the layer probe. PC `/dev/nvme0n1p2` free ~886 GiB at plan time; artifact writes < 1 MiB (plus probe JSON); disk guard floor `>=15 GiB/10%` via `tests/disk_hygiene/guard.py`. No BC-250 work unless the PC pre-screen passes.
+- Implementation / Probe Config:
+  - New `tests/step12/thinquant_probe.py` implements ThinQuant Algorithm 1 activation selection (M=512 random Gaussian extreme directions, B=512 selected activations), QR reduction U=Q_U S, centered ℓ4 objective ADMM updates (Z prox cubic, W=(I−C/2)(...), V=Procrustes SVD, duals) on St(d,r), and orthogonal completion to a full rotation R; compares it with fixed random-sign WHT-32 on activation-weighted RTN quantization error using the same codec/codebook/group layout (`pv2`) and held-out calibration activations.
+  - Official probe command: `~/bcq/.venv/bin/python -u tests/step12/thinquant_probe.py --src ~/bcq/src --work ~/bcq/work-cal4a --layer 0 --proj gate_up --rows 4 --bs 2 --B 512 --M 512 --iters 80 --experts 16 --eval-tokens 512 --out artifacts/bcq-roadmap/2026-12-16-r1/step-1.2/thinquant_probe.json`
+  - Pre-screen gate (early disqualification before full 40-layer/BC-250 work): probe completes within
+    `rotation_state_gib <= 0.51`, peak VRAM `< 10.0 GiB`, wall time `<= 120 s`, all values finite; and ThinQuant improves held-out activation-weighted quantization error vs fixed WHT-32 by at least **5% relative** and does not worsen the centered activation outlier objective (`objective_center_l4`) — clean improvement must be shown on the target error proxy.
+  - If the pre-screen passes, the candidate rotation branch would proceed to full `bcq_quant.py` 40-layer GPTQ + eval6 A/B (`bcq_eval6.py`, Step 0.1 paired CI gate `|Δ assistant KL| >= 0.005` and CI excludes 0) and pass@1; if the pre-screen does not show a clean improvement, the candidate is disqualified early and no BC-250 run is started.
+- APPROVE Gate:
+  - Within calibration time/VRAM bounds above; rotation state `<= 0.51 GiB`; zero NaNs/Infs.
+  - Probe shows held-out target-error improvement >= 5% relative vs fixed WHT-32 without activation-outlier regression; if full 40-layer eval is run, full eval6 KL improvement beyond Step 0.1 gate (`|Δ| >= 0.005`, CI excludes 0) and no pass@1 regression. Otherwise early rejection.
+- REJECT Gate:
+  - Calibration runtime/VRAM exceeds budget, rotation state > 0.51 GiB, NaN/Inf, no clean target error/KL improvement (including early pre-screen fail), or full eval6 / pass@1 regression outside CI. Record rollback to fixed WHT-32 baseline.

@@ -1,0 +1,24 @@
+# Step 1.3 — Output
+
+- Observed Metrics:
+  - P1 stats recollected: 40/40 layers (`stats/layer00..39.pt`), ~7.4 min (layer 1 JIT 79 s, later ~9-10 s/layer).
+  - Allocator scalar reproduction: `alloc_v4a_step13_scalar` experts **2.670 bpw**, counts `{pv2:6623, pv25:5411, pv3:6995, nf4b:1451}`, pred_obj **0.194690**, resident **11.978 GiB**; matches original `alloc_v4a_cal4a_u8` closely (`{6620,5409,7001,1450}`, pred_obj 0.194798).
+  - CASA+MIXQUANT candidate (`alloc_v4a_step13_casa_tail`): `--casa --mixquant-tail --min-layer-bpw 2.50 --max-low-frac 0.60 --min-high-frac 0.01`, experts **2.670 bpw**, counts `{pv2:7120, pv25:5211, pv3:6376, nf4b:1773}`, pred_obj **0.182057** (-6.5% predicted), resident **11.978 GiB** (`<12.0 GiB`), safeguards feasible. Tail checks: min layer bpw **2.4167 → 2.5007**, max lowest-codec fraction **0.6816 → 0.5996**, min high-codec experts/layer **4 → 12**; `casa_avg_mult 16.6`, capped max 100.
+  - Full 40-layer GPTQ candidate (`--alloc alloc_v4a_step13_casa_tail --tag step13casa --bs 2 --scales u8 --cb gauss`) completed ~23.4 min; corpus 32-row eval kld_mean **0.1590** (non_chat 0.1212, top1 0.869) vs Step 1.1 baseline corpus proxy 0.1545 — worse.
+  - Full eval6 candidate vs official frozen `v4a-cal4a-u8alloc` baseline:
+    - assistant KL **0.066794** vs baseline **0.061921** (degraded +0.004873; paired A-B **-0.0049**, 95% CI **[-0.0065,-0.0032]**; magnitude <0.005 gate and wrong direction) -> **below_gate / degraded**
+    - all-6 overall KL **0.3049** vs **0.2996**; WikiText-2 prose PPL **6.765606** vs **6.761856**; assistant top-1 92.48%.
+  - Pass@1 on BC-250: **not run / disqualified** after eval6 failed; baseline pass@1 remains QA/gen `1.0/1.0`.
+- Generated Artifacts:
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-1.3/bit_allocation_summary.json` (per-layer/per-expert codec distribution, resident bytes/GiB, tail safeguard checks)
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-1.3/alloc_v4a_step13_casa_tail.json` (full per-expert allocation; kept even after qdir prune)
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-1.3/ab_step1_3_eval.json`
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-1.3/candidate_eval6.kl`, `candidate_eval6.report.md`, `candidate_eval6_ci.txt`
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-1.3/PLAN.md`, `OUTPUT.md`, `DECISION.md`
+  - Implementation: `code/bcq_quant.py` alloc flags `--casa`, `--casa-max-kappa`, `--mixquant-tail`, `--min-layer-bpw`, `--max-low-frac`, `--min-high-frac`, `--resident-base-json`
+- Disk / Runtime:
+  - Pruned rejected candidate qdir `q_alloc_v4a_step13_casa_tail-step13casa` (20 GiB) + `ck_gptq_alloc_v4a_step13_casa_tail-step13casa` (5.5 GiB); PC free `867 -> 902 GiB` (50% used). Baseline `step11b` qdir and new `stats/` retained for audit/follow-up.
+- Anomalies / Notes:
+  - CASA+tail allocation met resident/safeguard gates and lowered the allocator's own predicted objective, but real P4 GPTQ + full eval6 degraded assistant KL (`0.0619 -> 0.0668`, CI excludes 0 in the worse direction). The scalar ratio model was over-optimistic for the CASA re-ranking/tail frame; no clean quality gain.
+  - Candidate was disqualified before BC-250 packing/pass@1; rollback to `alloc_v4a_cal4a_u8` / scalar P3.
+  - No commits/pushes; worktree changes uncommitted as before.

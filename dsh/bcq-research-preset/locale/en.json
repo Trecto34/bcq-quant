@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "BCQ research",
+    "description": "A quantization-research agent preset for BCQ and PreonStar: PTC tool execution, subagents and workflows for parallel experiments, and BRIDO shared memory (MCP tool plus recall/record hooks) so findings persist across agents.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -16,7 +16,7 @@ import argparse, json, os, sys, time
 import torch
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'code'))
-from bcq_quant import LM, Streams, advance, log  # noqa: E402
+from bcq_quant import LM, QT, Streams, advance, layer_tensors, log, set_param  # noqa: E402
 from bcq_ref import read_tokens  # noqa: E402
 from bcq_eval6 import apply_q  # noqa: E402
 
@@ -62,6 +62,8 @@ def main():
     p.add_argument('--tokenizer', required=True)
     p.add_argument('--qdir', required=True)
     p.add_argument('--out', required=True)
+    p.add_argument('--router', default=None, help='routers.pt overlay from bcq-quant route (Arm A)')
+    p.add_argument('--norms', default=None, help='norms.pt overlay from tests/step14/roco_norm.py (Arm B)')
     p.add_argument('--chunk-step', type=int, default=4)
     p.add_argument('--bs', type=int, default=2)
     a = p.parse_args()
@@ -71,6 +73,8 @@ def main():
     doms = [json.load(open(a.meta))['domains'][c] for c in chunks]
     tok_dom = [d for d in doms for _ in range(ctx - first)]
     asst = assistant_positions(ids, first, a.tokenizer).reshape(-1)
+    router = torch.load(a.router, map_location='cpu') if a.router else {}
+    norms = torch.load(a.norms, map_location='cpu') if a.norms else {}
     lm = LM(a.src)
     S = Streams(a.out + '.ck', lm, {'e': ids}, {'t': 'e', 'q': 'e'})
     res = json.load(open(a.out)) if os.path.exists(a.out) and S.next else {'layers': []}
@@ -94,6 +98,13 @@ def main():
             ex.forward = cap('t')
             advance(lm, layer, S, 't', ids, a.bs)
             apply_q(layer, torch.load(f'{a.qdir}/layer{L:02d}.pt', map_location='cpu'), {'experts', 'trunk'}, lm.dev)
+            if L in router:  # Arm A: the refitted q8r router replaces the packed one
+                m, pname, orig_p = layer_tensors(layer)['mlp.gate.weight']
+                set_param(m, pname, QT(router[L], lm.dev, trainable=False)()[0].reshape(orig_p.shape).to(orig_p.dtype))
+            if L in norms:  # Arm B: RMSNorm-only finetune
+                for n, v in norms[L].items():
+                    mod = layer.get_submodule(n.rpartition('.')[0])
+                    set_param(mod, n.rpartition('.')[2], v.to(lm.dev, mod.weight.dtype))
             # local: the quantized router on the teacher's own MoE input
             loc = [layer.mlp.gate(h.to(lm.dev)) for h in top.pop('h')]
             loc = (torch.cat([x[2].cpu() for x in loc]), torch.cat([x[1].float().cpu() for x in loc]))

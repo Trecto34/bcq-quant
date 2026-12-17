@@ -1,0 +1,48 @@
+{
+  "step": "0.4",
+  "baseline": "v4a-cal4a-u8",
+  "p36_eval_hard_smoke": {
+    "passed": 3,
+    "total": 12,
+    "failed": 1,
+    "incomplete": 8
+  },
+  "pass1_suite": {
+    "qa": {
+      "n": 6,
+      "correct": 6,
+      "score": 1.0
+    },
+    "generation": {
+      "n": 10,
+      "passed": 10,
+      "pass@1": 1.0,
+      "code": {
+        "n": 5,
+        "passed": 5,
+        "pass@1": 1.0
+      },
+      "tool": {
+        "n": 5,
+        "passed": 5,
+        "pass@1": 1.0
+      }
+    },
+    "loops": {
+      "n": 16,
+      "tasks_with_loop": 0,
+      "loop_rate": 0.0,
+      "truncated": 0,
+      "truncation_rate": 0.0,
+      "mean_completion_tokens": 21.438
+    },
+    "harness_errors": 0
+  },
+  "notes": "hard-smoke at max_tokens=1024/nothink: 7/12 passed, 3 failed, 2 incomplete (budget-limited). 256-token run was 3/12 split into 8 incomplete budget truncations.",
+  "p36_eval_hard_smoke_1024": {
+    "passed": 7,
+    "total": 12,
+    "failed": 3,
+    "incomplete": 2
+  }
+}

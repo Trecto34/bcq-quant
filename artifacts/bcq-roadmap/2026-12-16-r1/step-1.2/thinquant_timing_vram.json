@@ -1,0 +1,115 @@
+{
+  "step": "1.2",
+  "device": "NVIDIA GeForce RTX 3080 (10240 MiB, 9.642 GiB usable)",
+  "probe": "layer 0 / gate_up / codec pv2 / 16 experts / B=512 selected activations / r=512 / 80 ADMM iters / M=512 directions",
+  "timing_s": {
+    "activation_capture": 4.53,
+    "selection": 0.02,
+    "admm": 2.05,
+    "total": 7.54
+  },
+  "vram_gib": {
+    "peak_allocated": 4.568,
+    "peak_reserved": 5.195
+  },
+  "rotation_state_bytes": 38797312,
+  "rotation_state_gib": 0.03613,
+  "rotation_budget_gib": 0.51,
+  "within_rotation_budget": true,
+  "vram_budget_gib": 10.0,
+  "within_vram_budget": true,
+  "finite": true,
+  "admm_trace": [
+    {
+      "iter": 1,
+      "obj_l4": 7192.38232421875
+    },
+    {
+      "iter": 20,
+      "obj_l4": 1967.200927734375
+    },
+    {
+      "iter": 40,
+      "obj_l4": 1433.3040771484375
+    },
+    {
+      "iter": 60,
+      "obj_l4": 1296.263671875
+    },
+    {
+      "iter": 80,
+      "obj_l4": 1248.6298828125
+    }
+  ],
+  "gate": {
+    "time_le_120s": true,
+    "vram_lt_10gib": true,
+    "state_le_0.51gib": true,
+    "finite": true,
+    "passed": true
+  },
+  "projection_probes": {
+    "gate_up": {
+      "d": 2048,
+      "rank_r": 512,
+      "timing_s": {
+        "activation_capture": 4.53,
+        "selection": 0.02,
+        "admm": 2.05,
+        "total": 7.54
+      },
+      "vram_gib": {
+        "peak_allocated": 4.568,
+        "peak_reserved": 5.195
+      },
+      "rotation_state_gib": 0.03613,
+      "objective_relative_change": -0.281071048451802,
+      "quant_error_wht32": 0.09227314825091204,
+      "quant_error_thinquant": 0.09062381294758562,
+      "quant_error_relative_change": -0.01787448824051713
+    },
+    "down": {
+      "d": 512,
+      "rank_r": 512,
+      "B_selected": 512,
+      "timing_s": {
+        "activation_capture": 4.72,
+        "selection": 0.01,
+        "admm": 3.61,
+        "total": 9.14
+      },
+      "vram_gib": {
+        "peak_allocated": 4.57,
+        "peak_reserved": 5.211
+      },
+      "rotation_state_gib": 0.00684,
+      "objective_relative_change": 11.75058650772866,
+      "quant_error_wht32": 0.10495679646290437,
+      "quant_error_thinquant": 0.1042616283864886,
+      "quant_error_relative_change": -0.0066233736150804745,
+      "admm_trace": [
+        {
+          "iter": 1,
+          "obj_l4": 16213.3515625
+        },
+        {
+          "iter": 20,
+          "obj_l4": 51857.5234375
+        },
+        {
+          "iter": 40,
+          "obj_l4": 107553.515625
+        },
+        {
+          "iter": 60,
+          "obj_l4": 148507.171875
+        },
+        {
+          "iter": 80,
+          "obj_l4": 236208.5625
+        }
+      ],
+      "note": "ADMM diverged from WHT init on down (objective rose 1.85e4 -> 2.36e5); still only 0.66% weighted error gain, far below 5% gate"
+    }
+  }
+}

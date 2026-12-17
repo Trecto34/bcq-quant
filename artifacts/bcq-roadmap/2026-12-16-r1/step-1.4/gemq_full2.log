@@ -1,0 +1,44 @@
+/home/trecto/bcq/.venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+22:19:17 1E step14gemq layer 0: w-overlap 0.9692 -> 0.9715 (+0.0023, bf16 0.9711), top8 jac 0.9233 -> 0.9280, KLtop8 0.00001 -> 0.00000, |dW|/|W0| 0.0027 (rank 16, step 300), KEEP, 16s, peak 4.6 GiB
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+22:20:19 1E step14gemq layer 1: w-overlap 0.9647 -> 0.9661 (+0.0014, bf16 0.9655), top8 jac 0.9257 -> 0.9277, KLtop8 0.00001 -> 0.00001, |dW|/|W0| 0.0066 (rank 16, step 350), KEEP, 59s, peak 5.7 GiB
+22:20:39 1E step14gemq layer 2: w-overlap 0.9571 -> 0.9581 (+0.0010, bf16 0.9572), top8 jac 0.9154 -> 0.9163, KLtop8 0.00003 -> 0.00002, |dW|/|W0| 0.0097 (rank 16, step 400), KEEP, 16s, peak 5.6 GiB
+22:21:01 1E step14gemq layer 3: w-overlap 0.9462 -> 0.9483 (+0.0021, bf16 0.9469), top8 jac 0.8958 -> 0.8984, KLtop8 0.00005 -> 0.00004, |dW|/|W0| 0.0121 (rank 16, step 225), KEEP, 19s, peak 5.7 GiB
+22:21:21 1E step14gemq layer 4: w-overlap 0.9468 -> 0.9479 (+0.0012, bf16 0.9471), top8 jac 0.8966 -> 0.8979, KLtop8 0.00008 -> 0.00007, |dW|/|W0| 0.0148 (rank 16, step 175), KEEP, 17s, peak 5.6 GiB
+22:21:40 1E step14gemq layer 5: w-overlap 0.9366 -> 0.9388 (+0.0022, bf16 0.9371), top8 jac 0.8799 -> 0.8834, KLtop8 0.00007 -> 0.00006, |dW|/|W0| 0.0151 (rank 16, step 400), KEEP, 16s, peak 5.6 GiB
+22:22:00 1E step14gemq layer 6: w-overlap 0.9386 -> 0.9393 (+0.0007, bf16 0.9390), top8 jac 0.8840 -> 0.8844, KLtop8 0.00017 -> 0.00016, |dW|/|W0| 0.0224 (rank 16, step 300), KEEP, 16s, peak 5.6 GiB
+22:22:21 1E step14gemq layer 7: w-overlap 0.9271 -> 0.9272 (+0.0001, bf16 0.9274), top8 jac 0.8635 -> 0.8638, KLtop8 0.00021 -> 0.00021, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 17s, peak 5.7 GiB
+22:22:39 1E step14gemq layer 8: w-overlap 0.9229 -> 0.9235 (+0.0006, bf16 0.9233), top8 jac 0.8597 -> 0.8601, KLtop8 0.00016 -> 0.00016, |dW|/|W0| 0.0184 (rank 16, step 75), KEEP, 16s, peak 5.6 GiB
+22:22:58 1E step14gemq layer 9: w-overlap 0.9177 -> 0.9188 (+0.0011, bf16 0.9181), top8 jac 0.8536 -> 0.8553, KLtop8 0.00012 -> 0.00012, |dW|/|W0| 0.0113 (rank 16, step 25), KEEP, 16s, peak 5.6 GiB
+22:23:17 1E step14gemq layer 10: w-overlap 0.9053 -> 0.9054 (+0.0001, bf16 0.9057), top8 jac 0.8331 -> 0.8329, KLtop8 0.00028 -> 0.00027, |dW|/|W0| 0.0175 (rank 16, step 25), ROLLBACK, 16s, peak 5.6 GiB
+22:23:37 1E step14gemq layer 11: w-overlap 0.8956 -> 0.8963 (+0.0007, bf16 0.8961), top8 jac 0.8194 -> 0.8202, KLtop8 0.00019 -> 0.00018, |dW|/|W0| 0.0152 (rank 16, step 50), KEEP, 17s, peak 5.7 GiB
+22:23:56 1E step14gemq layer 12: w-overlap 0.8934 -> 0.8942 (+0.0008, bf16 0.8936), top8 jac 0.8174 -> 0.8188, KLtop8 0.00018 -> 0.00017, |dW|/|W0| 0.0211 (rank 16, step 400), KEEP, 15s, peak 5.6 GiB
+22:24:14 1E step14gemq layer 13: w-overlap 0.8764 -> 0.8767 (+0.0003, bf16 0.8767), top8 jac 0.7933 -> 0.7936, KLtop8 0.00027 -> 0.00026, |dW|/|W0| 0.0156 (rank 16, step 25), ROLLBACK, 16s, peak 5.6 GiB
+22:24:33 1E step14gemq layer 14: w-overlap 0.9384 -> 0.9392 (+0.0008, bf16 0.9393), top8 jac 0.8847 -> 0.8857, KLtop8 0.00013 -> 0.00012, |dW|/|W0| 0.0198 (rank 16, step 400), KEEP, 15s, peak 5.6 GiB
+22:24:53 1E step14gemq layer 15: w-overlap 0.8682 -> 0.8682 (+0.0000, bf16 0.8683), top8 jac 0.7828 -> 0.7829, KLtop8 0.00090 -> 0.00090, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 17s, peak 5.7 GiB
+22:25:11 1E step14gemq layer 16: w-overlap 0.8530 -> 0.8531 (+0.0002, bf16 0.8532), top8 jac 0.7620 -> 0.7624, KLtop8 0.00087 -> 0.00087, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 15s, peak 5.6 GiB
+22:25:30 1E step14gemq layer 17: w-overlap 0.8351 -> 0.8355 (+0.0004, bf16 0.8356), top8 jac 0.7410 -> 0.7416, KLtop8 0.00092 -> 0.00092, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 15s, peak 5.6 GiB
+22:25:48 1E step14gemq layer 18: w-overlap 0.8804 -> 0.8814 (+0.0010, bf16 0.8818), top8 jac 0.8056 -> 0.8069, KLtop8 0.00081 -> 0.00079, |dW|/|W0| 0.0000 (rank 16, step 0), KEEP, 15s, peak 5.6 GiB
+22:26:08 1E step14gemq layer 19: w-overlap 0.8361 -> 0.8361 (-0.0001, bf16 0.8362), top8 jac 0.7446 -> 0.7444, KLtop8 0.00179 -> 0.00179, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 17s, peak 5.7 GiB
+22:26:27 1E step14gemq layer 20: w-overlap 0.8167 -> 0.8165 (-0.0002, bf16 0.8169), top8 jac 0.7205 -> 0.7201, KLtop8 0.00160 -> 0.00160, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 15s, peak 5.6 GiB
+22:26:45 1E step14gemq layer 21: w-overlap 0.7929 -> 0.7927 (-0.0002, bf16 0.7930), top8 jac 0.6906 -> 0.6902, KLtop8 0.00145 -> 0.00145, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 15s, peak 5.6 GiB
+22:27:04 1E step14gemq layer 22: w-overlap 0.8144 -> 0.8146 (+0.0002, bf16 0.8149), top8 jac 0.7190 -> 0.7194, KLtop8 0.00176 -> 0.00176, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 15s, peak 5.6 GiB
+22:27:24 1E step14gemq layer 23: w-overlap 0.7719 -> 0.7720 (+0.0000, bf16 0.7720), top8 jac 0.6645 -> 0.6646, KLtop8 0.00313 -> 0.00313, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 17s, peak 5.7 GiB
+22:27:42 1E step14gemq layer 24: w-overlap 0.8012 -> 0.8011 (-0.0001, bf16 0.8010), top8 jac 0.7009 -> 0.7006, KLtop8 0.00237 -> 0.00237, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 15s, peak 5.6 GiB
+22:28:01 1E step14gemq layer 25: w-overlap 0.7834 -> 0.7834 (-0.0001, bf16 0.7835), top8 jac 0.6792 -> 0.6791, KLtop8 0.00518 -> 0.00519, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 16s, peak 5.6 GiB
+22:28:19 1E step14gemq layer 26: w-overlap 0.8002 -> 0.8006 (+0.0004, bf16 0.8004), top8 jac 0.7019 -> 0.7023, KLtop8 0.00412 -> 0.00412, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 15s, peak 5.6 GiB
+22:28:39 1E step14gemq layer 27: w-overlap 0.7586 -> 0.7583 (-0.0003, bf16 0.7583), top8 jac 0.6456 -> 0.6452, KLtop8 0.00366 -> 0.00366, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 17s, peak 5.7 GiB
+22:28:58 1E step14gemq layer 28: w-overlap 0.7618 -> 0.7620 (+0.0002, bf16 0.7621), top8 jac 0.6545 -> 0.6549, KLtop8 0.00463 -> 0.00463, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 15s, peak 5.6 GiB
+22:29:17 1E step14gemq layer 29: w-overlap 0.7536 -> 0.7537 (+0.0001, bf16 0.7537), top8 jac 0.6397 -> 0.6400, KLtop8 0.00368 -> 0.00368, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 15s, peak 5.6 GiB
+22:29:35 1E step14gemq layer 30: w-overlap 0.7494 -> 0.7495 (+0.0001, bf16 0.7497), top8 jac 0.6382 -> 0.6384, KLtop8 0.01021 -> 0.01021, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 15s, peak 5.6 GiB
+22:29:55 1E step14gemq layer 31: w-overlap 0.7560 -> 0.7563 (+0.0003, bf16 0.7562), top8 jac 0.6396 -> 0.6400, KLtop8 0.00448 -> 0.00448, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 17s, peak 5.7 GiB
+22:30:14 1E step14gemq layer 32: w-overlap 0.7438 -> 0.7440 (+0.0002, bf16 0.7443), top8 jac 0.6309 -> 0.6312, KLtop8 0.00373 -> 0.00373, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 15s, peak 5.6 GiB
+22:30:32 1E step14gemq layer 33: w-overlap 0.7376 -> 0.7375 (-0.0001, bf16 0.7377), top8 jac 0.6212 -> 0.6210, KLtop8 0.01344 -> 0.01344, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 16s, peak 5.6 GiB
+22:30:51 1E step14gemq layer 34: w-overlap 0.7565 -> 0.7570 (+0.0005, bf16 0.7571), top8 jac 0.6505 -> 0.6512, KLtop8 0.00360 -> 0.00360, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 15s, peak 5.6 GiB
+22:31:11 1E step14gemq layer 35: w-overlap 0.7528 -> 0.7530 (+0.0002, bf16 0.7534), top8 jac 0.6452 -> 0.6453, KLtop8 0.00246 -> 0.00245, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 17s, peak 5.7 GiB
+22:31:29 1E step14gemq layer 36: w-overlap 0.7513 -> 0.7514 (+0.0001, bf16 0.7519), top8 jac 0.6393 -> 0.6394, KLtop8 0.00242 -> 0.00241, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 15s, peak 5.6 GiB
+22:31:48 1E step14gemq layer 37: w-overlap 0.7792 -> 0.7796 (+0.0004, bf16 0.7797), top8 jac 0.6711 -> 0.6718, KLtop8 0.00168 -> 0.00168, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 15s, peak 5.6 GiB
+22:32:06 1E step14gemq layer 38: w-overlap 0.8105 -> 0.8104 (-0.0001, bf16 0.8107), top8 jac 0.7069 -> 0.7067, KLtop8 0.00237 -> 0.00236, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 15s, peak 5.6 GiB
+22:32:27 1E step14gemq layer 39: w-overlap 0.8131 -> 0.8133 (+0.0003, bf16 0.8136), top8 jac 0.6995 -> 0.7001, KLtop8 0.00281 -> 0.00281, |dW|/|W0| 0.0000 (rank 16, step 0), ROLLBACK, 17s, peak 5.7 GiB
+22:32:27 1E step14gemq alloc_v4a_cal4a_u8-step11b: kept 13/40 routers

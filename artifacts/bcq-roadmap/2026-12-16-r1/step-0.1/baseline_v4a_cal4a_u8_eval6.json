@@ -1,0 +1,75 @@
+{
+  "step": "0.1",
+  "baseline": "v4a-cal4a-u8",
+  "seed": 0,
+  "bootstrap_resamples": 4000,
+  "ci_level": 0.95,
+  "assistant_kl": {
+    "value": 0.061921,
+    "ci95": [
+      0.057055,
+      0.067049
+    ],
+    "ci_width": 0.009994,
+    "tokens": 47398,
+    "chunks": 79,
+    "strata": {
+      "tools": 19,
+      "agentic_code": 20,
+      "math": 20,
+      "chat": 20
+    }
+  },
+  "non_chat_kld": {
+    "value": 0.116116,
+    "ci95": [
+      0.091319,
+      0.140808
+    ],
+    "ci_width": 0.049488,
+    "rows": 24,
+    "source": "kld.json kld_per_row[8:32] (kld_non_chat_prompt)"
+  },
+  "wikitext2_ppl": {
+    "value": 6.761856,
+    "ci95": [
+      5.729035,
+      7.822616
+    ],
+    "ci_width": 2.093581,
+    "chunks": 20,
+    "tokens": 20480,
+    "bf16_value": 6.543382,
+    "bf16_ci95": [
+      5.546673,
+      7.559111
+    ],
+    "bf16_ci_width": 2.012438
+  },
+  "gate": {
+    "min_delta_assistant_kl": 0.005,
+    "rule": "paired 95% CI excludes 0 AND |mean(A)-mean(B)| >= min_delta; otherwise noise/below_gate"
+  },
+  "inputs": {
+    "meta": {
+      "path": "/home/trecto/bcq/eval6/eval6.meta.json",
+      "sha256": "675151ded3890c682051aa73387f41bb8a13ef4e6612990f0c9f2ffab99f6fe7"
+    },
+    "tokens": {
+      "path": "/home/trecto/bcq/eval6/eval6.tokens.bin",
+      "sha256": "90dcad387820b9a166abce7675030d2f966a28cd654f16db673ef7ff9b60737b"
+    },
+    "dump": {
+      "path": "/home/trecto/bcq/eval6/v4a_cal4a_u8alloc.kl",
+      "sha256": "e80bd4f2051bd5aaf198498d35f8825c7136d0ebd818bf0949f17099b0ffbd62"
+    },
+    "tokenizer": {
+      "path": "/home/trecto/bcq/eval6/tokenizer.json",
+      "sha256": "acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e"
+    },
+    "ref": {
+      "path": "/home/trecto/bcq/eval6/eval6.ref.bin"
+    },
+    "qdir": "/home/trecto/bcq/work-cal4a/q_alloc_v4a_cal4a_u8-v4u8"
+  }
+}

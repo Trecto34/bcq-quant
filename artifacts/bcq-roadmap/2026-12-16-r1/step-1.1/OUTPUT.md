@@ -1,0 +1,26 @@
+# Step 1.1 — Output
+
+- Observed Metrics (RTX 3080 10 GB torch GPTQ):
+  - VRAM: `vram_profile_step1_1.json` peak **6.871 GiB allocated / 7.635 GiB reserved** in a full GPTQ layer 18 probe with `--qronos-retract` (budget `< 10.0 GiB`); full 40-layer runs were sampled at up to **9,326 MiB nvidia-smi used** (includes desktop/context). No OOM; zero NaN/Inf.
+  - Implementation: added isolated `qronos_retract()` + `norm_stats()` in `code/bcq_quant.py`, wired through `quant_tensor(..., qronos_retract_on=, qronos_alpha=)` and `gptq --qronos-retract [--qronos-alpha 1.0]`; default off preserves baseline path. Existing GPTAQ discrepancy path (`--gptaq-alpha`, `gptaq_shift`) remains available as the Qronos-style discrepancy compensation and its `--selftest-gptaq` passes (coherent drift 1.89e-1 -> 1.35e-7).
+  - Unit/self checks: `tests/step11/step11_check.py` **PASS** (row norms preserved to `||w||`, zero-norm row preserved, `alpha=0` identity, finite); `bcq_quant.py --selftest-gptaq` **PASS**.
+  - Full 40-layer A/B (`alloc_v4a_cal4a_u8`, `--scales u8 --cb gauss --bs 2`, same corpus/eval):
+    - baseline regenerated (`step11b`): 32-row corpus kld_mean **0.154523**, non_chat **0.118804**, top1 **0.8735**.
+    - candidate `--qronos-retract` (`step11q`): 32-row corpus kld_mean **0.152311**, non_chat **0.117343**, top1 **0.8721**; per-layer retraction pre-correction mean abs/rel row-norm error ~0.018–0.034 / 2.2–4.2%.
+  - Full eval6 candidate vs official frozen baseline `v4a-cal4a-u8alloc` (`0.061921`):
+    - assistant KL **0.062654** vs baseline **0.061921**, Δ (A-B) **-0.000733**, paired 95% CI **[-0.0025, +0.0011]**, gate `|Δ|>=0.005` -> **noise / below gate** (`qronos_eval6_ci.txt`).
+    - all-6 overall KL **0.3010** (baseline **0.2996**); WikiText-2 prose PPL **6.737364** (baseline **6.761856**); prose KL **0.1963**; assistant top-1 93.04%.
+  - Pass@1: candidate **not run / disqualified before BC-250 packing** per early-disqualification policy, because full eval6 KL did not beat baseline beyond noise/gate. Baseline Step 0.2 pass@1 remains QA 1.0 / generation 1.0.
+- Generated Artifacts:
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-1.1/vram_profile_step1_1.json`
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-1.1/ab_step1_1_eval.json`
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-1.1/qronos_eval6.kl`, `qronos_eval6.report.md`, `qronos_eval6_ci.txt`, `baseline_step11b_kld.json`
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-1.1/PLAN.md`, `OUTPUT.md`, `DECISION.md`
+  - `tests/step11/step11_check.py`, `tests/step11/vram_probe.py`; implementation diff in `code/bcq_quant.py`
+  - Run logs: `/tmp/step11_ab_*.log` (baseline), `/tmp/step11_q.log` (candidate), `/tmp/step11_eval6_q.log`, `/tmp/step11_vramprobe.log`.
+- Disk / Runtime:
+  - PC `/dev/nvme0n1p2` free ~950 GiB (51% used) after runs; quantization qdirs `~/bcq/work-cal4a/q_alloc_v4a_cal4a_u8-step11b` and `...-step11q` retained for audit/re-run (about 19 GiB each). No BC-250 inference/packing done for candidate.
+  - Baseline 40-layer GPTQ ~21 min; candidate ~23 min; eval6 candidate ~20 min; all on RTX 3080 CUDA. No commits/pushes.
+- Anomalies / Notes:
+  - Local 32-row corpus proxy showed a small candidate improvement (-0.0022 kld_mean vs regenerated baseline), but it did not replicate on full eval6 assistant KL (delta -0.000733, within CI noise). The regenerated baseline corpus kld (0.154523) also differs slightly from the old frozen qdir (0.152475), consistent with fast-kernel numeric differences; full eval6 comparison against the official frozen baseline is the gate used.
+  - Because candidate failed the eval6 quality gate, pass@1/packing on BC-250 was intentionally skipped (early disqualification). Rollback: default `--qronos-retract` off; baseline flags retained.

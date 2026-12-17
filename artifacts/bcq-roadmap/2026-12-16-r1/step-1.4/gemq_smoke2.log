@@ -1,0 +1,6 @@
+/home/trecto/bcq/.venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+22:06:11 1E step14gemq layer 0: w-overlap 0.9692 -> 0.9713 (+0.0021, bf16 0.9711), top8 jac 0.9233 -> 0.9276, KLtop8 0.00001 -> 0.00000, |dW|/|W0| 0.0019 (rank 4, step 125), KEEP, 17s, peak 4.6 GiB
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+22:07:24 1E step14gemq layer 1: w-overlap 0.9645 -> 0.9659 (+0.0014, bf16 0.9654), top8 jac 0.9253 -> 0.9277, KLtop8 0.00001 -> 0.00001, |dW|/|W0| 0.0044 (rank 4, step 150), KEEP, 69s, peak 5.7 GiB
+22:07:24 1E step14gemq alloc_v4a_cal4a_u8-step11b: kept 2/2 routers

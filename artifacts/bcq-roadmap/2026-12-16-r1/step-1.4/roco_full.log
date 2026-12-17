@@ -1,0 +1,87 @@
+/home/trecto/bcq/.venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+22:34:30   RoCo L0 step 10: loss 0.000118 val ov 0.9778 kl 0.00001 (best 0.9838 @0)
+22:34:31   RoCo L0 step 20: loss 0.000069 val ov 0.9820 kl 0.00001 (best 0.9838 @0)
+22:34:32   RoCo L0 step 30: loss 0.000048 val ov 0.9827 kl 0.00000 (best 0.9838 @0)
+22:34:33   RoCo L0 step 40: loss 0.000045 val ov 0.9837 kl 0.00000 (best 0.9838 @0)
+22:34:34   RoCo L0 step 50: loss 0.000034 val ov 0.9845 kl 0.00000 (best 0.9845 @50)
+22:34:36   RoCo L0 step 60: loss 0.000042 val ov 0.9850 kl 0.00000 (best 0.9850 @60)
+22:34:37   RoCo L0 step 70: loss 0.000055 val ov 0.9836 kl 0.00000 (best 0.9850 @60)
+22:34:38   RoCo L0 step 80: loss 0.000036 val ov 0.9843 kl 0.00000 (best 0.9850 @60)
+22:34:39   RoCo L0 step 90: loss 0.000042 val ov 0.9833 kl 0.00000 (best 0.9850 @60)
+22:34:40   RoCo L0 step 100: loss 0.000042 val ov 0.9844 kl 0.00000 (best 0.9850 @60)
+22:34:40 RoCo layer 0: ov 0.9838 -> 0.9850, KLtop8 0.00000 -> 0.00000, KEEP, 14s, peak 5.3 GiB
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+22:34:47   RoCo L1 step 10: loss 0.002400 val ov 0.8813 kl 0.00047 (best 0.9573 @0)
+22:34:48   RoCo L1 step 20: loss 0.001622 val ov 0.8981 kl 0.00047 (best 0.9573 @0)
+22:34:50   RoCo L1 step 30: loss 0.001171 val ov 0.9223 kl 0.00018 (best 0.9573 @0)
+22:34:52   RoCo L1 step 40: loss 0.000664 val ov 0.9280 kl 0.00012 (best 0.9573 @0)
+22:34:54   RoCo L1 step 50: loss 0.000641 val ov 0.9384 kl 0.00010 (best 0.9573 @0)
+22:34:56   RoCo L1 step 60: loss 0.000479 val ov 0.9449 kl 0.00007 (best 0.9573 @0)
+22:34:58   RoCo L1 step 70: loss 0.000361 val ov 0.9480 kl 0.00007 (best 0.9573 @0)
+22:35:00   RoCo L1 step 80: loss 0.000398 val ov 0.9440 kl 0.00008 (best 0.9573 @0)
+22:35:01   RoCo L1 step 90: loss 0.000446 val ov 0.9510 kl 0.00005 (best 0.9573 @0)
+22:35:03   RoCo L1 step 100: loss 0.000273 val ov 0.9551 kl 0.00004 (best 0.9573 @0)
+22:35:04 RoCo layer 1: ov 0.9573 -> 0.9573, KLtop8 0.00004 -> 0.00004, ROLLBACK, 24s, peak 6.5 GiB
+22:35:07   RoCo L2 step 10: loss 0.000872 val ov 0.9068 kl 0.00005 (best 0.9503 @0)
+22:35:09   RoCo L2 step 20: loss 0.001050 val ov 0.8942 kl 0.00006 (best 0.9503 @0)
+22:35:10   RoCo L2 step 30: loss 0.001098 val ov 0.9147 kl 0.00004 (best 0.9503 @0)
+22:35:11   RoCo L2 step 40: loss 0.000888 val ov 0.9005 kl 0.00006 (best 0.9503 @0)
+22:35:12   RoCo L2 step 50: loss 0.000976 val ov 0.8662 kl 0.00014 (best 0.9503 @0)
+22:35:13   RoCo L2 step 60: loss 0.001296 val ov 0.8982 kl 0.00006 (best 0.9503 @0)
+22:35:14   RoCo L2 step 70: loss 0.000918 val ov 0.9078 kl 0.00005 (best 0.9503 @0)
+22:35:15   RoCo L2 step 80: loss 0.001260 val ov 0.8993 kl 0.00006 (best 0.9503 @0)
+22:35:16   RoCo L2 step 90: loss 0.003634 val ov 0.8949 kl 0.00010 (best 0.9503 @0)
+22:35:17   RoCo L2 step 100: loss 0.001985 val ov 0.8897 kl 0.00008 (best 0.9503 @0)
+22:35:17 RoCo layer 2: ov 0.9503 -> 0.9503, KLtop8 0.00001 -> 0.00001, ROLLBACK, 13s, peak 5.3 GiB
+Traceback (most recent call last):
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/../tests/step14/roco_norm.py", line 207, in <module>
+    main()
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/../tests/step14/roco_norm.py", line 134, in main
+    x, lg = gate_logits(layer, lm.embed_ids(corp[b:b + a.bs]).to(dev), corp[b:b + a.bs].to(dev))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/code/../tests/step14/roco_norm.py", line 79, in gate_logits
+    layer(h, position_embeddings=lm_pe, attention_mask=None, conv_mask=None, cache=None, ple_input_ids=ids)
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1787, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1798, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/modeling_layers.py", line 124, in forward_with_checkpointing
+    return forward(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/utils/deprecation.py", line 178, in wrapped_func
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/models/qwen4_moe/modeling_qwen4_moe.py", line 1559, in forward
+    hidden_states, _ = self.self_attn(
+                       ^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1787, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1798, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/utils/deprecation.py", line 178, in wrapped_func
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/models/qwen4_moe/modeling_qwen4_moe.py", line 1457, in forward
+    topk_indices = self.indexer(
+                   ^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1787, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1798, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/utils/deprecation.py", line 178, in wrapped_func
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/models/qwen4_moe/modeling_qwen4_moe.py", line 1343, in forward
+    groups, tail = prepare_compression_groups(states, attention_mask, group_size=group_size, tail=tail, **kwargs)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/trecto/bcq/.venv/lib/python3.12/site-packages/transformers/models/qwen4_moe/modeling_qwen4_moe.py", line 1152, in prepare_compression_groups
+    candidate_length = attention_mask.shape[-1] - 1 if attention_mask.ndim == 1 else seq_length
+                                                       ^^^^^^^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'ndim'

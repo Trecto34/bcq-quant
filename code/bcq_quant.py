@@ -616,6 +616,37 @@ def codebooks_for(W, codec, rotate, dev, fit=False, seed=None):
 
 
 GPTAQ = {'shift': 0.0, 'w': 0.0}   # ||alpha * (W dH) H^-1||_F and ||W||_F, reset per layer
+QRONOS = {'norm_abs': 0.0, 'norm_rel': 0.0, 'rows': 0}  # Step 1.1 spherical retraction telemetry
+
+
+def qronos_retract(W, Qhat, alpha=1.0, eps=1e-8):
+    """Step 1.1 spherical norm retraction Pi_||w||(q) = ||w||_2 / ||q||_2 * q per row.
+
+    W and Qhat are [..., R, K] in the original weight basis (or any shared basis); rows with a
+    vanishing original norm keep |Qhat| without renormalizing, and rows with a vanishing quantized
+    norm keep Qhat. alpha=0 is the identity; alpha in (0,1] blends the retracted direction.
+    """
+    Wf, Qf = W.float(), Qhat.float()
+    wn = Wf.norm(dim=-1, keepdim=True)
+    qn = Qf.norm(dim=-1, keepdim=True)
+    safe = (wn > eps) & (qn > eps)
+    scale = torch.where(safe, wn / qn.clamp_min(eps), torch.ones_like(qn))
+    out = Qf * (1.0 - float(alpha)) + Qf * scale * float(alpha)
+    if not torch.isfinite(out).all():
+        return Qhat
+    return out.to(Qhat.dtype)
+
+
+def norm_stats(W, Qhat):
+    """Residual | ||Qhat|| - ||W|| | row norms for the Step 1.1 gate/log."""
+    Wf, Qf = W.float(), Qhat.float()
+    wn = Wf.norm(dim=-1).flatten()
+    qn = Qf.norm(dim=-1).flatten()
+    absd = (qn - wn).abs()
+    rel = absd / wn.clamp_min(1e-8)
+    return {'norm_abs': absd.mean().item() if absd.numel() else 0.0,
+            'norm_rel': rel.mean().item() if rel.numel() else 0.0,
+            'rows': int(absd.numel())}
 
 
 def gptaq_shift(W, H, Htq, damp, alpha, max_ratio=0.25, damp_floor=0.1):
@@ -649,8 +680,10 @@ def gptaq_shift(W, H, Htq, damp, alpha, max_ratio=0.25, damp_floor=0.1):
 
 
 def quant_tensor(W3, codec, rotate, L, H=None, cb=None, damp=0.08,
-                  Htq=None, alpha=0.0):
-    """W3 [E,R,K] (bf16, on GPU) -> (dequantized bf16 [E,R,K] in the original basis, packed dict)."""
+                  Htq=None, alpha=0.0, qronos_retract_on=False, qronos_alpha=1.0):
+    """W3 [E,R,K] (bf16, on GPU) -> (dequantized bf16 [E,R,K] in the original basis, packed dict).
+    qronos_retract_on enables Step 1.1 spherical norm retraction on the dequantized rows against
+    the original (or GPTAQ-shifted) target; the packed codec/format is unchanged."""
     E, R, K = W3.shape
     dev = W3.device
     s = C.signs(K, layer_seed(L, K), dev) if rotate else None
@@ -677,7 +710,14 @@ def quant_tensor(W3, codec, rotate, L, H=None, cb=None, damp=0.08,
                 W = gptaq_shift(W, Hb, Hq, db, alpha)
                 assert torch.isfinite(W).all(), f'GPTAQ produced a non-finite weight at layer {L}'
             Q, codes, sc = C.gptq(W, Hb, codec, grp, cb, damp=db)
-        out[e0:e0 + bs] = (C.unrot(Q, s) if rotate else Q).to(W3.dtype)
+        Q_out = C.unrot(Q, s) if rotate else Q
+        if qronos_retract_on:
+            st = norm_stats(W, Q_out)
+            QRONOS['norm_abs'] += st['norm_abs'] * st['rows']
+            QRONOS['norm_rel'] += st['norm_rel'] * st['rows']
+            QRONOS['rows'] += st['rows']
+            Q_out = qronos_retract(W, Q_out, alpha=qronos_alpha)
+        out[e0:e0 + bs] = Q_out.to(W3.dtype)
         packed['codes'].append(codes)
         packed['scales'].append(sc)
     # cat on-device, then one DtoH transfer per tensor instead of one per expert batch
@@ -765,6 +805,7 @@ def cmd_alloc(a):
             proj_kld = {'gate_up': float(sd['experts_gate_up']['kld']),
                         'down': float(sd['experts_down']['kld'])}
     items = []  # (layer, expert, proj, kld_share, n_weights)
+    casa_mult_all = []
     for L, s in enumerate(st):
         mass = s['mass'].double()
         if a.lam is not None:
@@ -773,8 +814,22 @@ def cmd_alloc(a):
             pd = pd / pd.sum(1, keepdim=True).clamp_min(1e-30)  # p_{e,d}: routing share within domain d
             pd = pd[pd.sum(1) > 0]  # domains absent from the corpus do not vote
             mass = (a.lam * pd.mean(0) + (1 - a.lam) * pd.amax(0)).pow(a.alpha)
-        for proj, key, nw in (('gate_up', 'imp_gu', 1024 * 2048), ('down', 'imp_dn', 2048 * 512)):
+        cnt = s['cnt'].double().clamp_min(1)[:, None]
+        # CASA-inspired Kronecker-factored activation-aware sensitivity:
+        # use the measured input/output activation second moments as diagonal Hessian factors.
+        # A scalar proxy can mis-rank by sqrt(kappa(A) kappa(B)); weighting by that factor makes
+        # experts with outlier input or output factors pay for higher codecs first.
+        xgu = s['xgu'].double() / cnt   # E[x^2] hidden input factor [E,Hd]
+        xdn = s['xdn'].double() / cnt   # E[a^2] down input/intermediate factor [E,I]
+        for proj, key, nw, ain, bout in (('gate_up', 'imp_gu', 1024 * 2048, xgu, xdn),
+                                         ('down', 'imp_dn', 2048 * 512, xdn, xgu)):
             raw = mass * s[key].double()
+            if getattr(a, 'casa', False):
+                k_in = (ain.amax(1) + 1e-12) / (ain.mean(1) + 1e-12)
+                k_out = (bout.amax(1) + 1e-12) / (bout.mean(1) + 1e-12)
+                mult = (k_in * k_out).sqrt().clamp(min=1.0, max=float(a.casa_max_kappa))
+                raw = raw * mult
+                casa_mult_all.append(mult)
             denom = float(raw.sum().clamp_min(1e-30))
             for e in range(E):
                 share = (proj_kld[proj] / n_layers) * (float(raw[e]) / denom)
@@ -798,12 +853,63 @@ def cmd_alloc(a):
         d_rel = (RATIO[proj][c0] - RATIO[proj][c1]) / RATIO[proj]['pv2']
         return share * d_rel / ((bits(c1, proj) - bits(c0, proj)) * n)
 
-    heap = [(-gain(k), k) for k in range(len(items))]
+    def upgrade_cost(k):
+        c0, c1 = ladder[tier[k]], ladder[tier[k] + 1]
+        return (bits(c1, items[k][2]) - bits(c0, items[k][2])) * items[k][4]
+
+    layer_items = {L: [] for L in range(n_layers)}
+    for k, it in enumerate(items):
+        layer_items[it[0]].append(k)
+
+    def layer_metrics(L):
+        b = w = 0.0
+        low = high = 0
+        for k in layer_items[L]:
+            c = ladder[tier[k]]
+            b += bits(c, items[k][2]) * items[k][4]
+            w += items[k][4]
+            low += int(tier[k] == 0)
+            high += int(tier[k] == len(ladder) - 1)
+        return b / w, low, high
+
+    safeguards = {'enabled': bool(getattr(a, 'mixquant_tail', False)),
+                  'min_layer_bpw': a.min_layer_bpw, 'max_low_frac': a.max_low_frac,
+                  'min_high_frac': a.min_high_frac}
+    if getattr(a, 'mixquant_tail', False):
+        # MIXQUANT-style tail regularization: protect every layer from being left at the lowest tiers.
+        n_experts_layer = 2 * E
+        for L in range(n_layers):
+            heap = [(-gain(k), k) for k in layer_items[L] if tier[k] + 1 < len(ladder)]
+            heapq.heapify(heap)
+            while heap:
+                bpw_l, low, high = layer_metrics(L)
+                ok = (bpw_l >= a.min_layer_bpw and
+                      low <= int(a.max_low_frac * n_experts_layer) and
+                      high >= int(math.ceil(a.min_high_frac * n_experts_layer)))
+                if ok:
+                    break
+                _, k = heapq.heappop(heap)
+                if tier[k] + 1 >= len(ladder):
+                    continue
+                cost = upgrade_cost(k)
+                if used + cost <= budget:
+                    used += cost
+                    tier[k] += 1
+                    if tier[k] + 1 < len(ladder):
+                        heapq.heappush(heap, (-gain(k), k))
+        safeguards['feasible'] = all(
+            (layer_metrics(L)[0] >= a.min_layer_bpw - 1e-9 and
+             layer_metrics(L)[1] <= int(a.max_low_frac * 2 * E) and
+             layer_metrics(L)[2] >= int(math.ceil(a.min_high_frac * 2 * E)))
+            for L in range(n_layers))
+    # remaining budget: global greedy
+    heap = [(-gain(k), k) for k in range(len(items)) if tier[k] + 1 < len(ladder)]
     heapq.heapify(heap)
     while heap:
         g, k = heapq.heappop(heap)
-        c0, c1 = ladder[tier[k]], ladder[tier[k] + 1]
-        cost = (bits(c1, items[k][2]) - bits(c0, items[k][2])) * items[k][4]
+        if tier[k] + 1 >= len(ladder):
+            continue
+        cost = upgrade_cost(k)
         if used + cost > budget:
             continue
         used += cost
@@ -812,6 +918,7 @@ def cmd_alloc(a):
             heapq.heappush(heap, (-gain(k), k))
     alloc = {str(L): {'gate_up': [ladder[0]] * E, 'down': [ladder[0]] * E} for L in range(n_layers)}
     gu_b = gu_w = dn_b = dn_w = early_b = early_w = late_b = late_w = 0.0
+    layer_bpw = {}
     for k, (L, e, proj, _, nw) in enumerate(items):
         c = ladder[tier[k]]
         alloc[str(L)][proj][e] = c
@@ -824,19 +931,48 @@ def cmd_alloc(a):
             early_b += b; early_w += nw
         else:
             late_b += b; late_w += nw
+        layer_bpw[L] = layer_bpw.get(L, 0.0) + b
+    layer_bpw = {L: sum(bits(ladder[tier[k]], items[k][2]) * items[k][4] for k in layer_items[L])
+                    / max(sum(items[k][4] for k in layer_items[L]), 1)
+                 for L in range(n_layers)}
+    lm = [layer_bpw[L] for L in range(n_layers)]
+    layer_metrics_out = {}
+    for L in range(n_layers):
+        bpw_l, low, high = layer_metrics(L)
+        layer_metrics_out[str(L)] = {'bpw': round(bpw_l, 6), 'low_count': int(low), 'high_count': int(high),
+                                     'n_experts_2proj': 2 * E}
     counts = {c: sum(1 for k in range(len(items)) if ladder[tier[k]] == c) for c in ladder}
     # allocator objective: predicted KLD share left, relative to all-pv2 (lower is better; compares recipes)
     pred = sum(items[k][3] * RATIO[items[k][2]][ladder[tier[k]]] / RATIO[items[k][2]]['pv2'] for k in range(len(items)))
+    experts_bytes = int(used / 8.0)  # bits -> bytes
+    resident_total = None; resident_gib = None; resident_ok = None
+    if getattr(a, 'resident_base_json', None):
+        m = json.load(open(a.resident_base_json))['budget_bytes']
+        fixed = int(m['trunk']) + int(m['lm_head'])
+        resident_total = experts_bytes + fixed
+        resident_gib = resident_total / 2 ** 30
+        resident_ok = resident_total < 12 * 2 ** 30
+        assert resident_ok, f'resident_total {resident_total} >= 12 GiB ({resident_gib:.3f} GiB)'
     out = {'bpw_target': a.bpw, 'bpw_experts': used / total_w, 'counts': counts, 'ladder': ladder, 'pred_obj': pred,
            'scales': a.scales,
            'proj_kld': proj_kld, 'lam': a.lam, 'alpha': a.alpha,
+           'sensitivity': 'casa' if getattr(a, 'casa', False) else 'scalar',
+           'casa_avg_mult': float(torch.cat(casa_mult_all).mean()) if casa_mult_all else None,
+           'casa_max_mult': float(torch.cat(casa_mult_all).max()) if casa_mult_all else None,
+           'safeguards': safeguards,
+           'experts_bytes': experts_bytes,
+           'resident_total_bytes': resident_total,
+           'resident_gib': resident_gib,
+           'resident_lt_12gib': resident_ok,
+           'layer_metrics': layer_metrics_out,
            'summary': {'gu_bpw': gu_b / gu_w, 'dn_bpw': dn_b / dn_w,
-                       'early_bpw': early_b / early_w, 'late_bpw': late_b / late_w},
+                       'early_bpw': early_b / early_w, 'late_bpw': late_b / late_w,
+                       'min_layer_bpw': min(lm), 'max_layer_bpw': max(lm)},
            'layers': alloc}
     json.dump(out, open(f'{a.work}/{a.name}.json', 'w'))
     log(f'P3 {a.name}: experts {used / total_w:.3f} bpw (gu {gu_b / gu_w:.3f}, dn {dn_b / dn_w:.3f}, '
-        f'early {early_b / early_w:.3f}, late {late_b / late_w:.3f}), {counts}, pred_obj {pred:.5f}')
-
+        f'early {early_b / early_w:.3f}, late {late_b / late_w:.3f}), {counts}, pred_obj {pred:.5f}'
+        + (f', resident {resident_gib:.3f} GiB' if resident_gib is not None else ''))
 
 # ======================================================================================
 # P4 gptq
@@ -996,7 +1132,9 @@ def cmd_gptq(a):
                         Htq = (dHgu if proj == 'gate_up' else dHdn)[si - e0]
                     with torch.no_grad():
                         Q, pk = quant_tensor(W3, codec, rotate, L, H=Hx[si - e0], cb=cb, damp=damp_sel,
-                                             Htq=Htq, alpha=a.gptaq_alpha)
+                                             Htq=Htq, alpha=a.gptaq_alpha,
+                                             qronos_retract_on=getattr(a, 'qronos_retract', False),
+                                             qronos_alpha=getattr(a, 'qronos_alpha', 1.0))
                     Qall[sel] = Q.cpu()
                     if a.scales == 'u8':      # V5-2A: fp16 group scales -> fp16 row super-scale + u8 group scale
                         pk['scales'] = C.u8_scales(pk['scales'])
@@ -1012,7 +1150,9 @@ def cmd_gptq(a):
                 rotate = rotate and p.shape[-1] % 32 == 0
                 H = Hs.get(name)
                 Q, pk = quant_tensor(p[None], codec, rotate, L, H=None if H is None else H[None],
-                                     cb=None)
+                                     cb=None,
+                                     qronos_retract_on=getattr(a, 'qronos_retract', False),
+                                     qronos_alpha=getattr(a, 'qronos_alpha', 1.0))
                 if a.scales == 'u8':
                     pk['scales'] = C.u8_scales(pk['scales'])
                 packed[name] = pk
@@ -1030,6 +1170,11 @@ def cmd_gptq(a):
             so = advance(lm, layer, S, 'calib', ids['calib'], a.bs)
             advance(lm, layer, S, 'eval', ids['eval'], a.bs * 2)
         extra = ''
+        if getattr(a, 'qronos_retract', False) and QRONOS['rows']:
+            extra += (f' qronos norm_abs {QRONOS["norm_abs"] / QRONOS["rows"]:.3e}'
+                      f' norm_rel {QRONOS["norm_rel"] / QRONOS["rows"]:.3e} rows {QRONOS["rows"]}')
+            QRONOS['norm_abs'] = QRONOS['norm_rel'] = 0.0
+            QRONOS['rows'] = 0
         if to is not None:  # how far the quantized layer's output drifted from the teacher's own output
             num = sum((a1 - b1).pow(2).sum().item() for a1, b1 in zip(so, to))
             den = sum(b1.pow(2).sum().item() for b1 in to)
@@ -1855,6 +2000,20 @@ def main():
     s.add_argument('--lam', type=float, default=None,
                    help='domain-max routing: p_eff = (lam*mean_d p + (1-lam)*max_d p)^alpha (needs per-domain P1 stats)')
     s.add_argument('--alpha', type=float, default=1.0)
+    s.add_argument('--casa', action='store_true',
+                   help='Step 1.3: CASA-inspired diagonal Kronecker-factored activation sensitivity (input/output factors)')
+    s.add_argument('--casa-max-kappa', type=float, default=100.0,
+                   help='Step 1.3: cap on sqrt(kappa_in*kappa_out) CASA multiplier')
+    s.add_argument('--mixquant-tail', action='store_true',
+                   help='Step 1.3: MIXQUANT-style tail regularization (per-layer floor, lowest-tier cap, high-bit safeguard)')
+    s.add_argument('--min-layer-bpw', type=float, default=2.50,
+                   help='Step 1.3 --mixquant-tail: minimum per-layer expert bpw floor')
+    s.add_argument('--max-low-frac', type=float, default=0.60,
+                   help='Step 1.3 --mixquant-tail: maximum fraction of a layer experts at lowest codec')
+    s.add_argument('--min-high-frac', type=float, default=0.01,
+                   help='Step 1.3 --mixquant-tail: minimum fraction of a layer experts at highest codec')
+    s.add_argument('--resident-base-json', default=None,
+                   help='Step 1.3: optional existing bcq.json to read fixed trunk+lm_head bytes for resident_total guard')
     s = sp.add_parser('gptq')
     s.add_argument('--alloc', default='alloc500k')
     s.add_argument('--recipe', default=None)
@@ -1863,6 +2022,10 @@ def main():
     s.add_argument('--hchunk', type=int, default=32)
     s.add_argument('--prior', type=float, default=256)
     s.add_argument('--teacher-inputs', action='store_true')
+    s.add_argument('--qronos-retract', action='store_true',
+                   help='Step 1.1: spherical norm retraction Pi_||w||(q) after dequantization (no format change)')
+    s.add_argument('--qronos-alpha', type=float, default=1.0,
+                   help='Step 1.1 spherical retraction alpha (0=off, 1=full Pi_||w||)')
     s.add_argument('--gptaq-alpha', type=float, default=0.0,
                    help='GPTAQ asymmetric shift W_adj = W + alpha (W dH) H^-1 (0 = plain GPTQ)')
     s.add_argument('--layer-mse', action='store_true',

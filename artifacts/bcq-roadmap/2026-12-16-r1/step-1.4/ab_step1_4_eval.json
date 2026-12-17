@@ -1,0 +1,75 @@
+{
+ "baseline": {
+  "assistant_kl": 0.061921,
+  "all6_kl": 0.2996,
+  "wikitext2_ppl": 6.761856
+ },
+ "armA_gemq": {
+  "layers_total": 40,
+  "layers_kept": 13,
+  "kept_layers": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   8,
+   9,
+   11,
+   12,
+   14,
+   18
+  ],
+  "mean_ov_delta_kept": 0.00122,
+  "mean_ov_delta_all": 0.00047,
+  "peak_gib": 5.702351093292236,
+  "sec_total": 682,
+  "eval6_ci": "assistant KL  A 0.0619  B 0.0629  A-B -0.0010  95% CI [-0.0025, +0.0007]  noise  (79 chunks; gate |d|>=0.005)",
+  "eval6_noise": true,
+  "gate_delta": 0.005,
+  "all6_kl": 0.2993,
+  "prose_ppl": 6.778,
+  "drift_mean_wov": 0.85878,
+  "drift_mean_wov_asst": 0.88663,
+  "drift_mean_jaccard": 0.77733,
+  "drift_delta_wov_vs_base": 0.00015,
+  "drift_delta_wov_asst_vs_base": 0.0006,
+  "drift_mean_local_wov": 0.98775,
+  "max_dw_rel": 0.022418305277824402
+ },
+ "armB_roco": {
+  "layers_total": 40,
+  "layers_kept": 6,
+  "kept_layers": [
+   0,
+   9,
+   21,
+   25,
+   29,
+   33
+  ],
+  "mean_ov_delta_kept": 0.00213,
+  "mean_ov_delta_all": 0.00033,
+  "peak_gib": 6.5310211181640625,
+  "sec_total": 627,
+  "eval6_ci": "assistant KL  A 0.0619  B 0.0633  A-B -0.0013  95% CI [-0.0028, +0.0001]  noise  (79 chunks; gate |d|>=0.005)",
+  "eval6_noise": true,
+  "gate_delta": 0.005,
+  "all6_kl": 0.2983,
+  "prose_ppl": 6.776,
+  "drift_mean_wov": 0.85836,
+  "drift_mean_wov_asst": 0.88606,
+  "drift_mean_jaccard": 0.77669,
+  "drift_delta_wov_vs_base": -0.00027,
+  "drift_delta_wov_asst_vs_base": 4e-05,
+  "drift_mean_local_wov": 0.99033
+ },
+ "drift_baseline": {
+  "mean_wov": 0.85863,
+  "mean_wov_asst": 0.88603,
+  "mean_local_wov": 0.99033
+ },
+ "pass1": "not_run_disqualified"
+}

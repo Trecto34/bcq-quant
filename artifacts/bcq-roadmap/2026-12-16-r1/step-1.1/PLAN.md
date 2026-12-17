@@ -1,0 +1,20 @@
+# Step 1.1 — Prototype Qronos + Spherical GPTQ Norm Retraction in `bcq_quant.py`
+
+## PLAN
+- Baseline Commit / Artifact: repo commit `9ee6e3cc61b247b4347acfa015a61425ff71aa76`; baseline quantized reference `~/bcq/work-cal4a/q_alloc_v4a_cal4a_u8` / `alloc_v4a_cal4a_u8` allocation (assistant KL `0.061921` from Step 0.1; Step 0.2 pass@1 baseline `1.0`); baseline GPTQ/torch runtime on RTX 3080 10 GB (`~/bcq/.venv`, torch 2.15.0+cu132) with quantization workdir `~/bcq/work-cal4a` (corpus, ref_top64, calibration/eval caches; baseline qdir had been removed during Step 0.5 cleanup, so baseline can be re-scored from the existing frozen eval6 dump and/or regenerated for A/B).
+- Target Footprint & Hardware Constraints: PC RTX 3080 10 GB; peak CUDA allocation must stay `< 10.0 GiB` (`vram_profile_step1_1.json` records peak). No model files removed; remote BC-250 not used for quantization. Disk floor: `tests/disk_hygiene/guard.py /home/trecto --min-free-gib 15 --min-free-pct 10`; plan-time PC `/dev/nvme0n1p2` ~931 GiB free (48% used). Quantization caches/checkpoints written under `~/bcq/work-cal4a` and `artifacts/.../step-1.1/` (< 1 MiB artifacts; scratch workdirs retained only during run).
+- Implementation Config (controlled flag branch in `code/bcq_quant.py`, no change to baseline path when flags off):
+  - `--qronos-retract` (default off): after GPTQ dequantization, apply spherical norm retraction row-wise to each dequantized weight row `q` against FP original `w`: `Pi_||w||(q) = ||w||_2 / ||q||_2 * q`, guarded by eps; preserve exact row norms of the original tensor and keep packed codecs/format unchanged. `--qronos-alpha` (0..1) optional interpolation with Qhat if used; default 1.0 direct retraction. Track max/mean `|‖w_q‖ - ‖w‖|` and finite checks.
+  - Qronos discrepancy compensation: use existing GPTAQ target compensation (`--gptaq-alpha`) and/or spherical retraction as the Qronos discrepancy step in a controlled branch; log shift/W (`GPTAQ` stats) and NaN checks.
+  - Baseline path: `--qronos-retract` off, GPTAQ alpha 0, `--scales u8 --cb gauss --bs 2`; candidate path: same config + `--qronos-retract` on (plus controlled GPTAQ alpha test if required); layer-major execution, one BF16 layer at a time.
+- Exact Commands:
+  - Unit/self-check: `~/bcq/.venv/bin/python tests/step11/step11_check.py` (plus quantizer `--selftest-gptaq` if available)
+  - Baseline full run: `timeout 14400 ~/bcq/.venv/bin/python -u code/bcq_quant.py --src ~/bcq/src --work ~/bcq/work-cal4a gptq --alloc alloc_v4a_cal4a_u8 --tag step11base --bs 2 --scales u8 --cb gauss`
+  - Candidate full run: `timeout 14400 ~/bcq/.venv/bin/python -u code/bcq_quant.py --src ~/bcq/src --work ~/bcq/work-cal4a gptq --alloc alloc_v4a_cal4a_u8 --tag step11qronos --bs 2 --scales u8 --cb gauss --qronos-retract`
+  - Eval6 A/B: `~/bcq/.venv/bin/python code/bcq_eval6.py ...` for candidate/base dumps; `python3 ~/bcq/eval6/ci.py ~/bcq/eval6/eval6.meta.pc.json ~/bcq/eval6/eval6.tokens.bin <A.kl> <B.kl>` for paired 95% CI; WikiText-2 PPL from eval6 prose chunks / report; `tests/eval_pass1/run.py` for pass@1.
+- APPROVE Gate:
+  - Candidate runs within RTX 3080 VRAM budget: peak GPU memory `< 10.0 GiB` (recorded in `vram_profile_step1_1.json`), zero NaNs/Infs, no OOM.
+  - Implementation flags are isolated (`--qronos-retract` off reproduces baseline behavior/bit-identical layer outputs for unchanged inputs); numerical retraction residual `|‖q_retract‖ - ‖w‖|` ~0 within fp16/bf16 tolerance and every output finite.
+  - Beats baseline beyond existing eval6 CI/noise threshold (`|Δ assistant KL| >= 0.005` AND paired 95% CI excludes 0; per Step 0.1 gate; equivalently lower KL by > CI noise) without `pass@1` regression (qa/generation pass@1 not significantly lower than baseline, zero harness errors).
+- REJECT Gate:
+  - OOM on 10 GB RTX 3080, numerical instability (NaN/Inf or norm residual blowup), no statistically supported `eval6` KL improvement over baseline, or `pass@1` regression / harness errors. Record rollback to baseline flags and artifacts.

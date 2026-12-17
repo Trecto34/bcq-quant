@@ -1,0 +1,25 @@
+# Step 1.2 — Output
+
+- Observed Metrics (RTX 3080 CUDA, layer 0 / `gate_up`, codec `pv2`, 16 experts, B=512 selected activations, r=512, 80 ADMM iterations, M=512 Gaussian directions):
+  - Timing: activation capture **4.53 s**, selection **0.02 s**, ADMM **2.05 s**, total **7.54 s** (budget `<=120 s`).
+  - VRAM: peak **4.568 GiB allocated / 5.195 GiB reserved** (`<10 GiB` budget).
+  - Rotation state: **38,797,312 bytes = 0.03613 GiB** (`<= 0.51 GiB` budget); finite values; zero NaN/Inf.
+  - ThinQuant objective (`||C_d R U||_4^4` on selected activations): WHT-32 **8,945.95** → ThinQuant **6,431.50** (**-28.1%**), ADMM trace 7,192 → 1,249 over 80 iterations; activation outlier stats `max_abs` 1.1955 → 1.0652, `l4` 0.09247 → 0.08672.
+  - Held-out activation-weighted RTN quantization error (16 experts, `pv2`): WHT-32 mean **0.092273** → ThinQuant mean **0.090624**, relative change **-1.79%** (improvement below the planned **5%** clean-improvement pre-screen gate).
+  - Pre-screen gate: speed/VRAM/state/finite **PASS**; target-error improvement **FAIL** (1.79% < 5%). Candidate was **early-disqualified** before full 40-layer GPTQ, eval6, packing, or BC-250 pass@1! Step 1.1 was already REJECTED, so baseline remains `v4a-cal4a-u8` / fixed WHT-32 (eval6 assistant KL `0.061921`, pass@1 QA/gen `1.0/1.0`).
+- Down-projection supplementary probe (layer 0 `down`, d=512, B=512, r=512, 16 experts, 80 ADMM iters): total **9.14 s**, peak **4.570 GiB**, rotation state **0.00684 GiB**; ADMM objective diverged from WHT init (1.85e4 -> 2.36e5), held-out weighted error WHT-32 **0.104957** -> ThinQuant **0.104262** (**-0.66%** relative), also below 5% gate. Full JSON: `thinquant_probe_down.json`.
+- Generated Artifacts:
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-1.2/thinquant_probe.json` (gate_up probe output + per-expert errors)
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-1.2/thinquant_probe_down.json` (down_proj supplementary probe)
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-1.2/thinquant_timing_vram.json`
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-1.2/ab_step1_2_eval.json`
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-1.2/PLAN.md`, `OUTPUT.md`, `DECISION.md`
+  - `tests/step12/thinquant_probe.py` (stdlib+torch probe implementing Algorithm 1 selection, ADMM eqs 24–28, completion, WHT-32 comparison)
+- Disk / Runtime:
+  - PC free space ~886+ GiB at run; probe writes tiny JSON; no BC-250/model packing changes. No production `bcq_quant.py` flag integrated because candidate failed pre-screen; baseline WHT-32 remains active.
+- Anomalies / Notes:
+  - Cleanup per hygiene request: pruned rejected Step 1.1 candidate `~/bcq/work-cal4a/q_alloc_v4a_cal4a_u8-step11q` (19 GiB) and `ck_gptq_alloc_v4a_cal4a_u8-step11q` (5.5 GiB) after Step 1.1 artifacts/ledger were recorded; PC free space 885 -> 910 GiB. Baseline `step11b` qdir retained (`q_alloc_v4a_cal4a_u8-step11b`) for reference.
+  - ThinQuant's activation-outlier objective improved strongly (-28.1%) but weight-quantization error improved only -1.79% across 16 experts; some experts improved and some regressed (per-expert arrays in `thinquant_probe.json`), so no clean target-error win.
+  - Per-projection note: this probe covers layer 0 `gate_up` (d=2048), the major weight matrix; `down_proj` inputs are expert-private intermediate activations (d=512) and were not included in this single global-rotation probe. Earlier P0.3 evidence says WHT-32 helps trunk/gate_up while possibly hurting down 8-12% under RTN, so a follow-up should test down separately before discarding subspace rotation for all projections.
+  - Probe is a single-layer/layer-0 `gate_up` proxy (d=2048) using RTN pv2, not full 40-layer GPTQ/eval6; per early-disqualification rule it was not promoted to BC-250. If revisited, test down projection and additional layers/codecs or better completion before spending full GPTQ time.
+  - No commits/pushes; worktree changes remain uncommitted.

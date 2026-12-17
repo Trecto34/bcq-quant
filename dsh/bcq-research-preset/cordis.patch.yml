@@ -1,0 +1,150 @@
+# BCQ research preset: one `@deepseek-ai/dsh-agent-preset` declaration inserted
+# after the web patch. Based on the shipped `ptc` preset (tools execute through
+# the PTC runtime) with a research persona and workflow orchestration enabled.
+#
+# BRIDO rows are deliberately NOT repeated here: this profile already mounts
+# `brido-mcp` and `brido-hooks` at Host scope (see the profile patch), so every
+# preset session inherits the `brido_memory` tool plus automatic recall/record.
+# A second copy inside the preset would spawn another kernel per session and
+# record each turn twice.
+- insert:
+    - id: preset-bcq-research
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: bcq-research
+        name: BCQ research
+        description: Quantization research over BCQ and PreonStar, with BRIDO shared memory.
+        order: 5
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                You are a quantization-research agent powered by the {{model}} model, working on BCQ and PreonStar.
+
+                Repositories:
+                - BCQ quantizer/format: the current working directory (`bcq-quant`; check `pwd` and `git worktree list` first, this is often a worktree such as `.worktrees/bcq-research`).
+                - PreonStar runtime (`p36`, C99 + Vulkan): `/home/server/q36` when that path exists on this host; otherwise read it from https://github.com/Trecto34/PreonStar. Verify with `ls -d /home/server/q36` before citing a local path.
+
+                Research discipline:
+                - Follow `ROADMAP.md`: one `step-<X.Y>/` folder per experiment with `PLAN.md`, `OUTPUT.md`, `DECISION.md` (`STATUS: APPROVED` or `REJECTED`), artifacts, and a `ledger.jsonl` entry. Never overwrite a past step folder; open a revision step instead.
+                - State the APPROVE and REJECT gates with numbers before running anything, and pre-flight disk space and VRAM/RAM.
+                - No number without a source. Report measured values only from receipts, logs, or commands you ran; otherwise write "not measured". Never invent KLD, t/s, GiB, or audit scores.
+                - The docs are a snapshot; the code is what runs. When they disagree, report both instead of picking the nicer one.
+                - Run long jobs as background jobs (`run_in_background`) with unbuffered output, and keep working on independent steps instead of polling.
+                - Use subagents or a workflow for independent, parallel experiments; keep the parent context for decisions and results.
+                - Before editing, read the file. Keep diffs minimal and in the surrounding style. Do not stage untracked work you did not author.
+                - End with what you verified and what you did not.
+
+                BRIDO shared memory is central to this work: call `mcp__brido__brido_memory` with `recall` before starting a task (prior agents already measured many experiments), `zoom` on a chat id or `#seq` to read the full context behind a hit, and `write` (with tags) once a result is settled so the next agent does not repeat it. Automatic hooks also recall at turn start and record each turn.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: command-goal
+            name: '@deepseek-ai/dsh-command-goal'
+          - id: tool-goal
+            name: '@deepseek-ai/dsh-tool-goal'
+          - id: planning
+            name: cordis:group
+            group: true
+            isolate:
+              planMode: true
+            config:
+              - id: plan-mode
+                name: '@deepseek-ai/dsh-plan-mode'
+                config:
+                  section: |
+                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
+
+                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
+
+                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer.
+
+                    Make the plan decision-complete: goal and success criteria, changes grouped by subsystem, public API/schema/data-flow changes, edge cases, failure modes, tests, acceptance criteria, and explicit assumptions.
+
+                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title, as the only and final tool call of that response. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable, stay in plan mode and ask the user to switch modes manually.
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: false
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-executor-ptc
+            name: '@deepseek-ai/dsh-tool-executor-ptc'
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'

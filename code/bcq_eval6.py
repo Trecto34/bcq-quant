@@ -73,6 +73,7 @@ def main():
     p.add_argument('--trunk-q6r', default=None, help='regex of trunk tensors to re-quantize as q6r RTN (ablation)')
     p.add_argument('--head-q6r', action='store_true', help='lm_head as q6r RTN instead of the packed q8r (ablation)')
     p.add_argument('--router', default=None, help='routers.pt overlay from bcq-quant route (1E router alignment)')
+    p.add_argument('--norms', default=None, help='norms.pt overlay {layer: {param: tensor}} from tests/step14/roco_norm.py')
     a = p.parse_args()
     parts = set(a.parts.split(',')) if a.qdir else set()
 
@@ -81,6 +82,7 @@ def main():
         Q.MmapEmbedding.forward = lambda self, ids: q4_rows(orig(self, ids).float()).to(Q.DT)
 
     router = torch.load(a.router, map_location='cpu') if a.router else {}
+    norms = torch.load(a.norms, map_location='cpu') if a.norms else {}
     all_ids, ctx, first = read_tokens(a.tokens)
     chunks = list(range(0, all_ids.shape[0], a.chunk_step))
     ids = all_ids[chunks]
@@ -105,6 +107,10 @@ def main():
             if L in router:  # 1E: the refitted q8r router replaces the packed one
                 m, pname, orig = layer_tensors(layer)['mlp.gate.weight']
                 set_param(m, pname, QT(router[L], lm.dev, trainable=False)()[0].reshape(orig.shape).to(orig.dtype))
+            if L in norms:  # Step 1.4 RoCo: RMSNorm-only finetune overlay
+                for n, v in norms[L].items():
+                    mod = layer.get_submodule(n.rpartition('.')[0])
+                    set_param(mod, n.rpartition('.')[2], v.to(lm.dev, mod.weight.dtype))
             if a.oracle_router:  # same batches in the same order: batch k gets the teacher's routing of batch k
                 it = iter(route)
                 ex.forward = lambda h, ti, tw: orig(h, *next(it))

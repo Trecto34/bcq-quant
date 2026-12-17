@@ -1,0 +1,22 @@
+# Step 0.2 — Output
+
+- Observed Metrics (baseline `v4a-cal4a-u8`, BC-250 in `/home/server/q36-port/p36-server`, greedy, seed 0, think off):
+  - Static QA (`ANSWER:` letter): **6/6**, `qa.score = 1.0`.
+  - Generation `pass@1`: **10/10 = 1.0** (code **5/5 = 1.0**, structured tool/decision **5/5 = 1.0**), kept separate from QA.
+  - Loops: **0/16**, `loop_rate = 0.0`; truncations: **0/16**, `truncation_rate = 0.0`; mean completion tokens **21.438** (343 total).
+  - Harness/transport errors: **0**. All 16 tasks `finish_reason=stop`. Sum request latency 6.80 s (max 0.88 s).
+  - Deterministic regrade: `--responses raw_generations.json` produced byte-identical report JSON (`cmp` PASS); `run.py --self-test` PASS.
+- Generated Artifacts:
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-0.2/eval_suite_manifest.json` (sha256 `bf617ee7…`, 16 tasks: 6 QA, 5 code, 5 tool/decision)
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-0.2/baseline_pass1_report.json` (sha256 `29a2a799…`)
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-0.2/raw_generations.json` (sha256 `6bddc524…`, 16 raw responses + usage/finish_reason)
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-0.2/PLAN.md`, `OUTPUT.md`, `DECISION.md`
+  - Harness: `tests/eval_pass1/run.py` (sha256 `5a43ff51…`) and `tests/eval_pass1/manifest.json` (same sha256 `bf617ee7…`)
+- Baseline Pack / Runtime Notes:
+  - Baseline qdir `~/bcq/work-cal4a/q_alloc_v4a_cal4a_u8-v4u8` packed with `bcq_pack.py` expert u8 scales to `/home/server/bcq-models/qwen4-35b-bcq-v4a-cal4a-u8` (13.9 GB rsync). Shared PLE symlink `ple_ngram.bin -> ../ple/ple_q8_0.gguf`; `bcq.json` PLE entry patched to the Q8 layout (`q8_0`, 136 B/row, offset 192) matching the other BCQ packs.
+  - Remote server startup: BCQ model loaded in 13.15 s (11.97 GiB GPU weights + 20.27 GiB CPU-mmap Q8 PLE); server log prefill ~540–550 t/s, decode ~96 t/s at ctx 4096. Remote `/dev/nvme0n1p2` free before copy ~44.65 GiB, after ~32 GiB (86% used); server stopped after run.
+  - Local PC duplicate pack and temp stats cleaned after transfer; inference ran only on the BC-250 via SSH tunnel. Server artifacts: `/tmp/p36-baseline-eval.log` on BC-250.
+- Anomalies / Notes:
+  - Baseline is at ceiling (16/16) on this v1 suite: it works as a deterministic regression gate but has no difficulty headroom; Step 0.3 repetition-penalty sweep should add harder/longer reasoning-coding cases (or reuse p36-eval) to observe loop-rate reduction and pass@1 sensitivity.
+  - No commits or pushes made; files remain in the worktree/untracked as in Step 0.1.
+  - Leakage check: hidden tests/answer keys are not present in prompts (`--validate-only` PASS); QA and generation are reported separately.

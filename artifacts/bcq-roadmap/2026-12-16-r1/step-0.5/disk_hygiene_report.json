@@ -1,0 +1,86 @@
+{
+  "step": "0.5",
+  "timestamp": "2026-12-16T19:16:46-03:00",
+  "active_target_filesystems": {
+    "pc_workspace": {
+      "mount": "/dev/nvme0n1p2",
+      "before": {
+        "free_gib": 936.757,
+        "free_pct": 50.02,
+        "used_gib": 840.814,
+        "total_gib": 1872.773
+      },
+      "after": {
+        "path": "/home/trecto",
+        "total_gib": 1872.773,
+        "used_gib": 840.814,
+        "free_gib": 936.757,
+        "free_pct": 50.02,
+        "min_free_gib": 15.0,
+        "min_free_pct": 10.0,
+        "ok": true
+      }
+    },
+    "bc250_remote": {
+      "mount": "/dev/nvme0n1p2",
+      "before": {
+        "free_gib": 34.05,
+        "free_pct": 86.0,
+        "free_bytes": 34052526080
+      },
+      "after": {
+        "free_gib": 34.05,
+        "free_pct": 86.0,
+        "free_bytes": 34052521984
+      }
+    }
+  },
+  "preflight_floor": {
+    "min_free_gib": 15.0,
+    "min_free_pct": 10.0,
+    "note": "guard.py fails closed below floor; remote floor min 15 GiB (large artifacts up to ~14 GiB)"
+  },
+  "top_space_consumers": {
+    "pc": {
+      "~/bcq/src": 106,
+      "~/bcq/fable/q8_sparse.gguf": 37,
+      "~/bcq/work-cal4a/q_alloc_v4a_cal4a_u8-v4u8": 19,
+      "~/bcq/.venv": 5.7,
+      "~/bcq/eval6": 4.0,
+      "~/bcq/perf": 0.98
+    },
+    "remote": {
+      "/home/server/bcq-models": 86,
+      "/home/server/models": 30,
+      "/home/server/bcq-runs": 5.2,
+      "/home/server/q36": 1.2,
+      "/home/server/scratch/quarantine": 4.2
+    }
+  },
+  "pruned_or_moved_paths": {
+    "pc": [
+      "/home/trecto/bcq-eval6/cache (35 MiB stale fetch cache; quarantined copy under ~/bcq/scratch/quarantine)",
+      "/home/trecto/bcq/packed (empty duplicate pack dir)",
+      "/home/trecto/Projects/PreonStar (duplicate git worktree; removed to reclaim space; PreonStar source removed from PC worktree)",
+      "/home/trecto/bcq/work-cal4a/q_alloc_v4a_cal4a_u8-v4u8 (19 GiB duplicate baseline qdir; canonical baseline remains on BC-250 and hash evidence retained in Step 0.1/0.2)",
+      "*.e8p.bak and *.pre-* local stale code artifacts"
+    ],
+    "remote": [
+      "/home/server/bcq-runs/fable/fable.ref.bin -> /home/server/scratch/quarantine/fable.ref.bin (4.0 GiB generated ref)",
+      "/home/server/q36-runs/long-task-quality-20261213/mini12/mini12.ref.bin -> /home/server/scratch/quarantine/mini12.ref.bin (403 MiB generated ref)",
+      "remote retained active packs: qwen4-35b-bcq-v4a-cal4a-u8 (13G), thinkingcap, swift, fable5, inkling2, ple (21G)"
+    ]
+  },
+  "verified_active_checkpoints": {
+    "pc": "canonical baseline pack remains on BC-250 at /home/server/bcq-models/qwen4-35b-bcq-v4a-cal4a-u8 (11.97 GiB resident, 13G filesystem); local qdir duplicate removed after Step 0.2/0.4 evidence",
+    "remote": "qwen4-35b-bcq-v4a-cal4a-u8, thinkingcap-qwen4-35b-a3b-bcq-v3, swift-qwen4-35b-a3b-bcq-v3, fable5-qwen4-35b-a3b-bcq-v3, inkling2-mini-bcq-v1, ple/ple_q8_0.gguf all present"
+  },
+  "write_read_probe": {
+    "pc": "1-byte write OK; 936+ GiB free after",
+    "remote": "16 MiB dd write + delete OK; 34.05 GiB free after"
+  },
+  "guard_files": [
+    "tests/disk_hygiene/guard.py"
+  ],
+  "status": "APPROVED"
+}

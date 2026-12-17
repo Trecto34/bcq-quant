@@ -1,0 +1,13 @@
+# Step 0.1 — Bootstrap Confidence Intervals & Expanded Token Budget in `eval6`
+
+## PLAN
+- Baseline Commit / Artifact: `9ee6e3cc61b247b4347acfa015a61425ff71aa76` (repo HEAD); baseline pack `~/bcq/work-cal4a/q_alloc_v4a_cal4a_u8-v4u8` (`kld.json` sha256 `e63f8a53…`, `head.pt` sha256 `3d36b59c…`); frozen eval6 raw dump `~/bcq/eval6/v4a_cal4a_u8alloc.kl` sha256 `e80bd4f2051bd5aaf198498d35f8825c7136d0ebd818bf0949f17099b0ffbd62`.
+- Eval inputs: `~/bcq/eval6/eval6.meta.json` (`675151de…`), `eval6.tokens.bin` (`90dcad38…`, 120 chunks × 2048 ctx, 122,880 scored tokens, 6 domains), `eval6.ref.bin` (BF16 teacher k=4096 log-probs), `tokenizer.json` (`acfb8b5f…`).
+- Target Footprint & Hardware Constraints: no GPU in this worktree (`torch 2.15.0+cu132`, `torch.cuda.is_available()=False`; `nvidia-smi` unavailable). Step reads existing raw dump only; no model load, no cache/checkpoint writes. Partition `/dev/nvme0n1p2` free at plan time: 75,201,540,096 B = 70.04 GiB (96.3 GiB total, 3.7% free). Pre-flight floor for this small step: >= 5 GiB free; abort if below. No large writes expected (< 50 MiB).
+- Exact Command / Config:
+  - `python3 tests/eval6/ci.py --summary ~/bcq/eval6/eval6.meta.json ~/bcq/eval6/eval6.tokens.bin ~/bcq/eval6/v4a_cal4a_u8alloc.kl --qdir ~/bcq/work-cal4a/q_alloc_v4a_cal4a_u8-v4u8 --ref ~/bcq/eval6/eval6.ref.bin --seed 0 --boot 4000 --out baseline_v4a_cal4a_u8_eval6.json`
+  - `python3 tests/eval6/ci.py ~/bcq/eval6/eval6.meta.json ~/bcq/eval6/eval6.tokens.bin ~/bcq/eval6/v4a_cal4a_u8alloc.kl ~/bcq/eval6/v4a_cal4a_u8.kl` (paired-diff smoke check; baseline vs prior non-u8 backing)
+- Bootstrap config: deterministic fixed seed `0`, 4,000 percentile-bootstrap resamples; chunk-level stratified by domain (chunks with assistant tokens within each domain resampled with replacement, fixed domain counts); non-chat KLD rows resampled with replacement from `kld_per_row[8:32]` (24 non-chat rows; matches documented `kld_non_chat_prompt=0.116116`); WikiText-2 PPL from eval6 `prose` chunks (20 chunks, 20,480 scored tokens), PPL = exp(mean token NLL), bootstrap over prose chunks.
+- Decision gate: `|Δ assistant KL| >= 0.005` AND paired 95% CI excludes 0 (replaces 0.001 jitter threshold); if paired CI half-width > 0.005 or CI includes 0, result is noise/inconclusive and must NOT pass.
+- APPROVE Gate: fixed seed deterministic bootstrap 95% CIs produced for baseline `v4a-cal4a-u8`; baseline assistant KL reproduces documented `0.0619` (rounded to 4 decimals); 95% CI width quantified for assistant KL, non-chat KLD, and WikiText-2 PPL; artifacts + ledger record written.
+- REJECT Gate: non-reproducible seed/CI, missing bootstrap intervals, baseline metric deviates from `0.0619` at 4 decimals, or script fails on existing baseline artifact.

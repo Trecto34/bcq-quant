@@ -1,0 +1,71 @@
+{
+  "step": "0.4",
+  "timestamp": "2026-12-16T19:12:57-03:00",
+  "device": "AMD BC-250 (RADV GFX1013), 15.34 GiB UMA",
+  "backend": "vulkan",
+  "model": "/home/server/bcq-models/qwen4-35b-bcq-v4a-cal4a-u8",
+  "resident_footprint": {
+    "gpu_weights_gib": 11.97,
+    "raw_arena_mib": 6.5,
+    "ple_mmap_gib_cpu": 20.27,
+    "ctx8192_buffers_mib": 348.77,
+    "ctx65536_buffers_mib": 916.65,
+    "uma_min_available_mib_2k4k_bench": 1818.64,
+    "uma_total_mib": 15201.09375
+  },
+  "runtime": {
+    "model_load_s_bench": 19.36,
+    "model_load_s_server": 19.18,
+    "prefill_tps": {
+      "2048": 1269.31,
+      "4096": 1227.83,
+      "32768": 1121.54
+    },
+    "decode_tps": {
+      "2048": 96.47,
+      "4096": 97.04,
+      "32768": 66.69
+    },
+    "bench_all_40_layers": true,
+    "layer_telemetry_source": "p36-bench full model load/run (all 40 BCQ layers)"
+  },
+  "eval": {
+    "passed": 3,
+    "total": 12,
+    "failed": 1,
+    "incomplete": 8
+  },
+  "eval_suite_hard_smoke": {
+    "passed": 3,
+    "total": 12,
+    "failed": 1,
+    "incomplete": 8
+  },
+  "pass1_from_step02": {
+    "qa": 1.0,
+    "generation_pass@1": 1.0,
+    "harness_errors": 0
+  },
+  "artifacts": [
+    "p36_bench_2k_4k.csv",
+    "p36_bench_32k.csv",
+    "e2e_40layer_eval.log",
+    "e2e_40layer_eval_trace.txt",
+    "pass1_eval.json",
+    "pass1_raw.json",
+    "e2e_40layer_eval_1024.log",
+    "e2e_40layer_eval_1024_trace.txt"
+  ],
+  "eval_1024": {
+    "passed": 7,
+    "total": 12,
+    "failed": 3,
+    "incomplete": 2
+  },
+  "eval_suite_hard_smoke_1024": {
+    "passed": 7,
+    "total": 12,
+    "failed": 3,
+    "incomplete": 2
+  }
+}

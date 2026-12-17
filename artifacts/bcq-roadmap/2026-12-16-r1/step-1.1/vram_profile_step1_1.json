@@ -1,0 +1,18 @@
+{
+  "step": "1.1",
+  "device": "NVIDIA GeForce RTX 3080 (10240 MiB, 9.642 GiB usable)",
+  "budget_gib": 10.0,
+  "measurement": {
+    "method": "torch.cuda.max_memory_allocated/reserved around one full GPTQ layer (layer 18) with --qronos-retract on RTX 3080; vram_probe.py",
+    "layer": 18,
+    "wall_s": 44.2,
+    "peak_allocated_gib": 6.871,
+    "peak_reserved_gib": 7.635,
+    "observed_nvidia_smi_peak_used_mib_full40layer_gptq_runs": 9326,
+    "note": "torch peak allocation probe 6.871 GiB; full 40-layer GPTQ runs were sampled at up to 9326 MiB nvidia-smi used (includes desktop/context), both below 10 GiB; no OOM/NaN"
+  },
+  "gpu_available": true,
+  "nan_count": 0,
+  "oom": false,
+  "status": "PASS (<10 GiB)"
+}

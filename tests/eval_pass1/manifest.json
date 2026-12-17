@@ -1,0 +1,157 @@
+{
+  "suite": "bcq-pass1-v1",
+  "version": 1,
+  "seed": 0,
+  "decoding": {
+    "temperature": 0.0,
+    "top_p": 1.0,
+    "top_k": 0,
+    "max_tokens": 96,
+    "thinking": false
+  },
+  "tasks": [
+    {
+      "id": "qa_01",
+      "kind": "qa",
+      "prompt": "Which Python built-in returns the number of items in a container?\nA) len\nB) size\nC) count\nD) length\nReply with exactly one line: ANSWER: <letter>",
+      "max_tokens": 16,
+      "answer": "A"
+    },
+    {
+      "id": "qa_02",
+      "kind": "qa",
+      "prompt": "Which HTTP status code means Not Found?\nA) 200\nB) 301\nC) 404\nD) 500\nReply with exactly one line: ANSWER: <letter>",
+      "max_tokens": 16,
+      "answer": "C"
+    },
+    {
+      "id": "qa_03",
+      "kind": "qa",
+      "prompt": "Which SQL clause filters groups after aggregation?\nA) WHERE\nB) ORDER BY\nC) GROUP BY\nD) HAVING\nReply with exactly one line: ANSWER: <letter>",
+      "max_tokens": 16,
+      "answer": "D"
+    },
+    {
+      "id": "qa_04",
+      "kind": "qa",
+      "prompt": "Which Python type is immutable?\nA) list\nB) dict\nC) tuple\nD) set\nReply with exactly one line: ANSWER: <letter>",
+      "max_tokens": 16,
+      "answer": "C"
+    },
+    {
+      "id": "qa_05",
+      "kind": "qa",
+      "prompt": "What does the expression 0.1 + 0.2 == 0.3 evaluate to in Python?\nA) False\nB) True\nC) TypeError\nD) None\nReply with exactly one line: ANSWER: <letter>",
+      "max_tokens": 16,
+      "answer": "A"
+    },
+    {
+      "id": "qa_06",
+      "kind": "qa",
+      "prompt": "Which Git command shows the working tree status?\nA) git status\nB) git log\nC) git branch\nD) git remote\nReply with exactly one line: ANSWER: <letter>",
+      "max_tokens": 16,
+      "answer": "A"
+    },
+    {
+      "id": "code_01",
+      "kind": "code",
+      "prompt": "Write a Python function named add(a, b) that returns a + b.\nRespond with only one Python code block defining the function.",
+      "max_tokens": 80,
+      "entry": "add",
+      "test_code": "assert add(2, 3) == 5\nassert add(-1, 1) == 0\nassert add(10, -4) == 6\n"
+    },
+    {
+      "id": "code_02",
+      "kind": "code",
+      "prompt": "Write a Python function named count_vowels(s) that counts vowels a, e, i, o, u in s, ignoring case.\nRespond with only one Python code block defining the function.",
+      "max_tokens": 96,
+      "entry": "count_vowels",
+      "test_code": "assert count_vowels('hello') == 2\nassert count_vowels('AEIOU') == 5\nassert count_vowels('') == 0\nassert count_vowels('rhythm') == 0\n"
+    },
+    {
+      "id": "code_03",
+      "kind": "code",
+      "prompt": "Write a Python function named dedupe_ordered(xs) that removes duplicates from list xs while preserving first-seen order.\nRespond with only one Python code block defining the function.",
+      "max_tokens": 96,
+      "entry": "dedupe_ordered",
+      "test_code": "assert dedupe_ordered([3, 1, 3, 2, 1]) == [3, 1, 2]\nassert dedupe_ordered([]) == []\nassert dedupe_ordered(['a', 'b', 'a']) == ['a', 'b']\n"
+    },
+    {
+      "id": "code_04",
+      "kind": "code",
+      "prompt": "Write a Python function named max_subarray(nums) that returns the maximum sum of a non-empty contiguous subarray of integers nums.\nRespond with only one Python code block defining the function.",
+      "max_tokens": 128,
+      "entry": "max_subarray",
+      "test_code": "assert max_subarray([-2, 1, -3, 4, -1, 2, 1, -5, 4]) == 6\nassert max_subarray([1]) == 1\nassert max_subarray([-3, -1, -2]) == -1\nassert max_subarray([5, -2, 3, 4]) == 10\n"
+    },
+    {
+      "id": "code_05",
+      "kind": "code",
+      "prompt": "Write a Python function named second_largest(nums) that returns the second largest distinct integer in nums, or None if there are fewer than two distinct values.\nRespond with only one Python code block defining the function.",
+      "max_tokens": 96,
+      "entry": "second_largest",
+      "test_code": "assert second_largest([3, 1, 2]) == 2\nassert second_largest([5, 5]) is None\nassert second_largest([-1, -5, -3]) == -3\nassert second_largest([7, 9, 9, 8]) == 8\n"
+    },
+    {
+      "id": "tool_01",
+      "kind": "tool",
+      "prompt": "Available tools:\n- get_weather(city: string, unit: \"c\" or \"f\")\n\nUser: What is the weather in Lisbon in Celsius?\nRespond with ONLY a JSON object of the form {\"name\": <tool name>, \"arguments\": {<arguments>}} and no extra text.",
+      "max_tokens": 64,
+      "expect": {
+        "name": "get_weather",
+        "arguments": {
+          "city": {"ci_contains": ["lisbon"]},
+          "unit": {"ci_in": ["c", "celsius"]}
+        }
+      }
+    },
+    {
+      "id": "tool_02",
+      "kind": "tool",
+      "prompt": "Available tools:\n- search_docs(query: string, limit: integer)\n\nUser: Search technical docs for 'kv cache' and return the top 5 results.\nRespond with ONLY a JSON object of the form {\"name\": <tool name>, \"arguments\": {<arguments>}} and no extra text.",
+      "max_tokens": 64,
+      "expect": {
+        "name": "search_docs",
+        "arguments": {
+          "query": {"ci_contains": ["kv", "cache"]},
+          "limit": {"eq_any": [5, "5"]}
+        }
+      }
+    },
+    {
+      "id": "tool_03",
+      "kind": "tool",
+      "prompt": "Available tools:\n- get_weather(city: string, unit: \"c\" or \"f\")\n- get_time(timezone: string, IANA time zone)\n\nUser: What time is it in Tokyo?\nRespond with ONLY a JSON object of the form {\"name\": <tool name>, \"arguments\": {<arguments>}} and no extra text.",
+      "max_tokens": 64,
+      "expect": {
+        "name": "get_time",
+        "arguments": {
+          "timezone": {"eq_any": ["Asia/Tokyo", "asia/tokyo"]}
+        }
+      }
+    },
+    {
+      "id": "tool_04",
+      "kind": "tool",
+      "prompt": "Available tools:\n- get_weather(city: string, unit: \"c\" or \"f\")\n- search_docs(query: string, limit: integer)\n\nUser: What is 17 * 23? No available tool can compute arithmetic.\nDo not call a tool. Respond with ONLY a JSON object of the form {\"tool\": null, \"answer\": \"<number>\"} and no extra text.",
+      "max_tokens": 48,
+      "expect": {
+        "tool": null,
+        "answer": {"eq_any": [391, "391"]}
+      }
+    },
+    {
+      "id": "tool_05",
+      "kind": "tool",
+      "prompt": "Available tools:\n- search_docs(query: string, limit: integer)\n- send_email(to: string, subject: string)\n\nUser: Send an email to ana@example.com with subject 'Status'.\nRespond with ONLY a JSON object of the form {\"name\": <tool name>, \"arguments\": {<arguments>}} and no extra text.",
+      "max_tokens": 64,
+      "expect": {
+        "name": "send_email",
+        "arguments": {
+          "to": {"eq_any": ["ana@example.com"]},
+          "subject": {"eq_any": ["Status", "status"]}
+        }
+      }
+    }
+  ]
+}

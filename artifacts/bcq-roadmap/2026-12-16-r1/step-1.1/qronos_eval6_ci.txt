@@ -1,0 +1,1 @@
+assistant KL  A 0.0619  B 0.0627  A-B -0.0007  95% CI [-0.0025, +0.0011]  noise  (79 chunks; gate |d|>=0.005)

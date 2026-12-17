@@ -1,0 +1,123 @@
+{
+  "step": "1.2",
+  "baseline": {
+    "name": "v4a-cal4a-u8 / fixed random-sign WHT-32 (Step 1.1 rejected; baseline active)",
+    "eval6_assistant_kl": 0.061921,
+    "eval6_assistant_kl_ci95": [
+      0.057055,
+      0.067049
+    ],
+    "wikitext2_ppl": 6.761856,
+    "pass@1": {
+      "qa_score": 1.0,
+      "generation_pass@1": 1.0,
+      "source": "step-0.2"
+    }
+  },
+  "step_1_1": {
+    "status": "REJECTED",
+    "reason": "Qronos retraction eval6 KL 0.062654 vs 0.061921, delta -0.000733 CI [-0.0025,+0.0011] noise; rollback to WHT-32 baseline",
+    "artifacts": "../step-1.1/ab_step1_1_eval.json"
+  },
+  "candidate": {
+    "name": "ThinQuant thin subspace rotation (arXiv:2609.36120v1 prototype, layer 0 gate_up pv2)",
+    "status": "early_disqualified_by_prescreen",
+    "proxy_heldout_weighted_quant_error": {
+      "wht32_mean": 0.09227314825091204,
+      "thinquant_mean": 0.09062381294758562,
+      "relative_change": -0.01787448824051713,
+      "wht32_per_expert": [
+        0.08524535649924919,
+        0.08990481388866506,
+        0.0891593058059488,
+        0.08772827725990437,
+        0.08266003764937287,
+        0.08627675089077538,
+        0.0751055851762213,
+        0.09513541519967203,
+        0.09810789645044911,
+        0.12249397799053745,
+        0.11057224889293035,
+        0.0828616369498345,
+        0.07961271860206456,
+        0.08136060028335675,
+        0.08827654805537348,
+        0.12186920242023742
+      ],
+      "thinquant_per_expert": [
+        0.08144566201497216,
+        0.0901746093678212,
+        0.09121328425486487,
+        0.08557223026360047,
+        0.0811249199641339,
+        0.08918113411519586,
+        0.07302612411000543,
+        0.09052599687486523,
+        0.0976406307618112,
+        0.12220943887566076,
+        0.10563878698548687,
+        0.08082097966316133,
+        0.07813424653367328,
+        0.08014274363598929,
+        0.08496632135030331,
+        0.11816389838982477
+      ]
+    },
+    "proxy_relative_change": -0.01787448824051713,
+    "prescreen_min_relative_improvement": 0.05,
+    "prescreen_passed": false,
+    "activation_objective_center_l4": {
+      "wht32": 8945.947265625,
+      "thinquant": 6431.50048828125,
+      "relative_change": -0.281071048451802
+    },
+    "activation_outlier_stats": {
+      "wht32": {
+        "max_abs": 1.1954933404922485,
+        "l4": 0.09247051179409027
+      },
+      "thinquant": {
+        "max_abs": 1.0652433633804321,
+        "l4": 0.08672483265399933
+      }
+    },
+    "timing_vram": "thinquant_timing_vram.json",
+    "eval6": {
+      "status": "not_run_disqualified",
+      "reason": "pre-screen held-out weighted quantization error improved only 1.79% relative (<5% clean-improvement gate); no full 40-layer GPTQ/packing/BC-250 pass@1 run"
+    },
+    "pass@1": {
+      "status": "not_run_disqualified",
+      "baseline_pass1": 1.0
+    },
+    "down_projection_probe": {
+      "status": "early_disqualified_by_prescreen",
+      "proxy_relative_change": -0.0066233736150804745,
+      "wht32_mean": 0.10495679646290437,
+      "thinquant_mean": 0.1042616283864886,
+      "objective_relative_change": 11.75058650772866,
+      "timing_s": {
+        "activation_capture": 4.72,
+        "selection": 0.01,
+        "admm": 3.61,
+        "total": 9.14
+      },
+      "rotation_state_gib": 0.00684,
+      "note": "ADMM objective diverged on down; weighted quant error improved only 0.66% (<5% gate)"
+    }
+  },
+  "gate": {
+    "approved": false,
+    "prescreen_clean_improvement": false,
+    "reasons": [
+      "held-out weighted quant error WHT32 0.092273 -> ThinQuant 0.090624, relative -1.79% (< required 5%)",
+      "activation outlier objective improved -28.1% but did not translate into clean weight-quantization gain; candidate disqualified before full eval6/BC-250",
+      "down_proj probe (d=512, 16 experts): quant error 0.104957 -> 0.104262, relative -0.66% (<5% gate); ADMM objective diverged (1.85e4 -> 2.36e5) from WHT init"
+    ]
+  },
+  "comparison_to_step1_1": {
+    "step1_1_status": "REJECTED",
+    "step1_2_status": "REJECTED",
+    "baseline_unchanged": "v4a-cal4a-u8 / WHT-32"
+  }
+}

@@ -1,0 +1,21 @@
+# Step 0.3 — Output
+
+- Observed Metrics (BC-250 `/home/server/q36-port/p36-server`, greedy, seed 0, think=true, max_tokens=1024; 16-task suite = 8 reasoning QA + 8 hidden-test coding):
+  - `repeat_penalty=1.0` (baseline/off): reasoning QA **8/8 = 1.0**, coding pass@1 **8/8 = 1.0**, loop_rate **0.0**, repetition_rate **0.125** (2/16), truncation_rate **0.0**, mean_output_tokens **225.625**, mean_latency **2.54 s**, mean_decode_tps **97.008**, harness_errors **0**.
+  - `1.2`: reasoning **8/8 = 1.0**, coding pass@1 **7/8 = 0.875** (Δ **-0.125**, 95% CI [-0.375, 0.0]), overall pass@1 Δ **-0.0625** CI [-0.1875, 0.0]; loop_rate **0.0** (reduction 0.0), repetition_rate **0.0625**, truncation_rate **0.0**, mean_output_tokens **222.0**, mean_latency **2.586 s**, mean_decode_tps **93.605** (0.965x), harness_errors **0**. Loop reduction CI [0,0], not significant; coding drop > 0.05 gate.
+  - `1.3`: reasoning **6/8 = 0.75**, coding pass@1 **7/8 = 0.875** (Δ **-0.125**, 95% CI [-0.375, 0.0]), overall pass@1 Δ **-0.1875** CI [-0.375, 0.0]; loop_rate **0.0** (reduction 0.0), repetition_rate **0.125**, truncation_rate **0.0**, mean_output_tokens **283.938**, mean_latency **3.314 s**, mean_decode_tps **92.223** (0.951x), harness_errors **0**. Reasoning failures: `reason_01` no `ANSWER:` line after degenerate thinking, `reason_03` wrong letter `B` vs `A` (failed thinking output); coding failure `code_06` emitted illegal runtime dunder mutation.
+  - `1.4`: reasoning **5/8 = 0.625**, coding pass@1 **2/8 = 0.25** (Δ **-0.75**, 95% CI [-1.0, -0.375]), overall pass@1 Δ **-0.5625** CI [-0.8125, -0.3125] (significant regression); loop_rate **0.0**, repetition_rate **0.0625**, truncation_rate **0.25** (4/16 length truncations), mean_output_tokens **456.625**, mean_latency **5.291 s**, mean_decode_tps **90.857** (0.937x), harness_errors **0**.
+  - Baseline produced no task with the loop threshold (12-token ngram >=3 or one line >=3 within a segment); however raw reasoning shows degenerate text: under `1.3` `reason_01` produced a 2,788-char run-on reasoning ending in "now finalize response format..." with no `ANSWER:` line (708 completion tokens), `reason_03` produced a 3,697-char run-on synonym-soup reasoning and still answered the wrong letter; under `1.4` `reason_03`/`reason_06` hit the 688-token reasoning budget (684 reasoning tokens) and emitted no `ANSWER:` line (4 content tokens). These are overthinking/degeneration failures, not strict 12-gram loops.
+  - Metric correction note: initial metric combined `reasoning + content`; code formatting repeats (`else:` x4, `self._data.move_to_end(key)` x4, docstring repeats between reasoning draft and final code, ``` fences) false-positives. Final metric computed within-segment (reasoning vs content separately), 12-token ngram, line >=20 chars; corrected loop_rate=0 for all settings. Raw outputs unchanged and re-graded deterministically.
+- Generated Artifacts:
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-0.3/rep_penalty_sweep.json` (sha256 `a32c3aef…`)
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-0.3/raw_rep_penalty.json` (sha256 `b753f867…`)
+  - `artifacts/bcq-roadmap/2026-12-16-r1/step-0.3/PLAN.md`, `OUTPUT.md`, `DECISION.md`
+  - `tests/rep_penalty/manifest.json` (sha256 `f62fbfe0…`), `tests/rep_penalty/sweep.py` (sha256 `91a7b3d8…`)
+- Disk / Runtime:
+  - Remote BC-250 `/dev/nvme0n1p2` free before ~32 GiB (86% used), after ~32 GiB; artifacts < 1 MiB. Server `/tmp/p36-step03.log`; model load 19.46 s (11.97 GiB GPU + q8 PLE). No weights/VRAM changed; request-only `repeat_penalty`.
+  - Server stopped after sweep; no local inference used.
+- Anomalies / Notes:
+  - All 4 settings had zero harness/transport errors. `1.2`/`1.3` did not meet the pre-registered loop-reduction gate (loop_rate already 0.0 at baseline under the within-segment threshold; no significant reduction), and both failed the <=0.05 coding pass@1 drop check (`-0.125` each). `1.4` additionally significantly regressed pass@1 and caused truncations.
+  - Repro attempts for a controlled stopping audit were not needed because the pre-registered gate failed on all candidates; keep server default `repeat_penalty=1.0` (off) for the next step.
+  - No commits/pushes; worktree files remain untracked as in prior steps.

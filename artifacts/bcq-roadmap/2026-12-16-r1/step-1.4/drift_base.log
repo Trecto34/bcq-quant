@@ -1,0 +1,43 @@
+/home/trecto/bcq/.venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+23:06:36 router L0: jaccard 0.9618 (asst 0.9615) wov 0.9842 (asst 0.9850) local jaccard 0.9707 wov 0.9879, 6s
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+23:07:10 router L1: jaccard 0.9475 (asst 0.9478) wov 0.9737 (asst 0.9745) local jaccard 0.9808 wov 0.9906, 34s
+23:07:16 router L2: jaccard 0.9262 (asst 0.9307) wov 0.9621 (asst 0.9654) local jaccard 0.9824 wov 0.9912, 6s
+23:07:22 router L3: jaccard 0.9075 (asst 0.9119) wov 0.9526 (asst 0.9558) local jaccard 0.9791 wov 0.9897, 6s
+23:07:27 router L4: jaccard 0.9103 (asst 0.9117) wov 0.9542 (asst 0.9560) local jaccard 0.9850 wov 0.9928, 6s
+23:07:34 router L5: jaccard 0.8999 (asst 0.9060) wov 0.9466 (asst 0.9506) local jaccard 0.9817 wov 0.9909, 6s
+23:07:40 router L6: jaccard 0.8954 (asst 0.8990) wov 0.9436 (asst 0.9459) local jaccard 0.9858 wov 0.9930, 6s
+23:07:46 router L7: jaccard 0.8725 (asst 0.8791) wov 0.9325 (asst 0.9371) local jaccard 0.9842 wov 0.9925, 6s
+23:07:52 router L8: jaccard 0.8697 (asst 0.8804) wov 0.9288 (asst 0.9365) local jaccard 0.9858 wov 0.9929, 6s
+23:07:57 router L9: jaccard 0.8671 (asst 0.8837) wov 0.9256 (asst 0.9360) local jaccard 0.9831 wov 0.9913, 6s
+23:08:03 router L10: jaccard 0.8455 (asst 0.8626) wov 0.9126 (asst 0.9240) local jaccard 0.9857 wov 0.9928, 6s
+23:08:09 router L11: jaccard 0.8410 (asst 0.8626) wov 0.9085 (asst 0.9229) local jaccard 0.9850 wov 0.9922, 6s
+23:08:15 router L12: jaccard 0.8402 (asst 0.8583) wov 0.9073 (asst 0.9189) local jaccard 0.9825 wov 0.9909, 6s
+23:08:21 router L13: jaccard 0.8161 (asst 0.8440) wov 0.8910 (asst 0.9098) local jaccard 0.9845 wov 0.9919, 6s
+23:08:27 router L14: jaccard 0.8967 (asst 0.9144) wov 0.9450 (asst 0.9559) local jaccard 0.9839 wov 0.9920, 6s
+23:08:33 router L15: jaccard 0.8112 (asst 0.8315) wov 0.8866 (asst 0.9008) local jaccard 0.9859 wov 0.9925, 6s
+23:08:39 router L16: jaccard 0.7817 (asst 0.8100) wov 0.8665 (asst 0.8865) local jaccard 0.9829 wov 0.9910, 6s
+23:08:45 router L17: jaccard 0.7690 (asst 0.8001) wov 0.8560 (asst 0.8783) local jaccard 0.9835 wov 0.9914, 6s
+23:08:51 router L18: jaccard 0.8271 (asst 0.8526) wov 0.8963 (asst 0.9147) local jaccard 0.9823 wov 0.9901, 6s
+23:08:57 router L19: jaccard 0.7784 (asst 0.8040) wov 0.8620 (asst 0.8806) local jaccard 0.9856 wov 0.9924, 6s
+23:09:04 router L20: jaccard 0.7542 (asst 0.7857) wov 0.8428 (asst 0.8671) local jaccard 0.9854 wov 0.9924, 7s
+23:09:10 router L21: jaccard 0.7220 (asst 0.7647) wov 0.8191 (asst 0.8517) local jaccard 0.9820 wov 0.9903, 6s
+23:09:15 router L22: jaccard 0.7473 (asst 0.7775) wov 0.8388 (asst 0.8629) local jaccard 0.9819 wov 0.9902, 6s
+23:09:22 router L23: jaccard 0.7010 (asst 0.7459) wov 0.8022 (asst 0.8401) local jaccard 0.9799 wov 0.9893, 6s
+23:09:27 router L24: jaccard 0.7367 (asst 0.7784) wov 0.8279 (asst 0.8605) local jaccard 0.9837 wov 0.9913, 6s
+23:09:33 router L25: jaccard 0.7142 (asst 0.7611) wov 0.8126 (asst 0.8479) local jaccard 0.9838 wov 0.9916, 6s
+23:09:39 router L26: jaccard 0.7295 (asst 0.7811) wov 0.8235 (asst 0.8627) local jaccard 0.9802 wov 0.9893, 6s
+23:09:45 router L27: jaccard 0.6793 (asst 0.7288) wov 0.7877 (asst 0.8274) local jaccard 0.9819 wov 0.9906, 6s
+23:09:51 router L28: jaccard 0.6978 (asst 0.7509) wov 0.7970 (asst 0.8373) local jaccard 0.9822 wov 0.9908, 6s
+23:09:57 router L29: jaccard 0.6735 (asst 0.7301) wov 0.7849 (asst 0.8286) local jaccard 0.9787 wov 0.9888, 6s
+23:10:03 router L30: jaccard 0.6572 (asst 0.7140) wov 0.7693 (asst 0.8154) local jaccard 0.9793 wov 0.9895, 6s
+23:10:09 router L31: jaccard 0.6568 (asst 0.7060) wov 0.7678 (asst 0.8071) local jaccard 0.9818 wov 0.9905, 6s
+23:10:15 router L32: jaccard 0.6490 (asst 0.7107) wov 0.7615 (asst 0.8105) local jaccard 0.9801 wov 0.9896, 6s
+23:10:20 router L33: jaccard 0.6447 (asst 0.7058) wov 0.7603 (asst 0.8100) local jaccard 0.9791 wov 0.9893, 6s
+23:10:26 router L34: jaccard 0.6549 (asst 0.7265) wov 0.7670 (asst 0.8269) local jaccard 0.9779 wov 0.9885, 6s
+23:10:32 router L35: jaccard 0.6574 (asst 0.7291) wov 0.7688 (asst 0.8294) local jaccard 0.9717 wov 0.9848, 6s
+23:10:38 router L36: jaccard 0.6554 (asst 0.7353) wov 0.7668 (asst 0.8366) local jaccard 0.9682 wov 0.9825, 6s
+23:10:44 router L37: jaccard 0.6712 (asst 0.7390) wov 0.7813 (asst 0.8397) local jaccard 0.9738 wov 0.9863, 6s
+23:10:50 router L38: jaccard 0.7122 (asst 0.7721) wov 0.8152 (asst 0.8661) local jaccard 0.9799 wov 0.9896, 6s
+23:10:56 router L39: jaccard 0.7001 (asst 0.7728) wov 0.8150 (asst 0.8776) local jaccard 0.9750 wov 0.9876, 6s

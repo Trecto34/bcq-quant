@@ -1,0 +1,22 @@
+{
+  "name": "@local/dsh-bcq-research-preset",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "BCQ-Research agent preset: quantization research over BCQ (bcq-quant) and PreonStar, wired to the shared BRIDO memory.",
+  "exports": {
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

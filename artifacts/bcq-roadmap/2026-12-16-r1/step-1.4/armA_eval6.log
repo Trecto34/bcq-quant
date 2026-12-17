@@ -1,0 +1,44 @@
+/home/trecto/bcq/.venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+22:48:17 eval6 layer 0: 12s
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is either not installed or doesn't support the device or the arguments of the inputs. This is correct but much slower.
+22:49:49 eval6 layer 1: 92s
+22:50:00 eval6 layer 2: 11s
+22:50:12 eval6 layer 3: 12s
+22:50:23 eval6 layer 4: 11s
+22:50:34 eval6 layer 5: 11s
+22:50:45 eval6 layer 6: 11s
+22:50:57 eval6 layer 7: 12s
+22:51:08 eval6 layer 8: 11s
+22:51:19 eval6 layer 9: 11s
+22:51:30 eval6 layer 10: 11s
+22:51:42 eval6 layer 11: 12s
+22:51:53 eval6 layer 12: 11s
+22:52:04 eval6 layer 13: 11s
+22:52:15 eval6 layer 14: 11s
+22:52:27 eval6 layer 15: 12s
+22:52:38 eval6 layer 16: 11s
+22:52:49 eval6 layer 17: 11s
+22:52:59 eval6 layer 18: 11s
+22:53:11 eval6 layer 19: 12s
+22:53:22 eval6 layer 20: 11s
+22:53:33 eval6 layer 21: 11s
+22:53:44 eval6 layer 22: 11s
+22:53:56 eval6 layer 23: 12s
+22:54:06 eval6 layer 24: 11s
+22:54:17 eval6 layer 25: 11s
+22:54:28 eval6 layer 26: 11s
+22:54:40 eval6 layer 27: 12s
+22:54:51 eval6 layer 28: 11s
+22:55:01 eval6 layer 29: 11s
+22:55:12 eval6 layer 30: 11s
+22:55:24 eval6 layer 31: 12s
+22:55:35 eval6 layer 32: 11s
+22:55:46 eval6 layer 33: 11s
+22:55:56 eval6 layer 34: 11s
+22:56:08 eval6 layer 35: 12s
+22:56:19 eval6 layer 36: 11s
+22:56:30 eval6 layer 37: 11s
+22:56:41 eval6 layer 38: 11s
+22:56:53 eval6 layer 39: 12s
+22:57:05 eval6 /home/trecto/bcq/work-cal4a/q_alloc_v4a_cal4a_u8-step11b router=13 parts=['experts', 'head', 'trunk'] ngram=bf16 chunks=120: KL 0.29927 top1 87.00% top5 97.47%

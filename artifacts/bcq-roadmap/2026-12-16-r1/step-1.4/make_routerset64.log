@@ -1,0 +1,7 @@
+candidates 128, dropped 6 rows sharing a run >= 128 tokens with eval6
+wrote (64, 2048) rows (56 train / 8 val) -> /home/trecto/bcq/work-cal4a/route_rows.pt sha1 7e169f3ded44
+row domain share: {'tools': 0.375, 'agentic': 0.297, 'chat': 0.156, 'math': 0.094, 'general': 0.078}
+val per domain: {'tools': 3, 'agentic': 2, 'chat': 1, 'math': 1, 'general': 1}
+per source: {'hermes': (48, 24), 'swe': (38, 19), 'chat': (20, 10), 'math': (12, 6), 'wiki_en': (6, 3), 'wiki_pt': (4, 2)}
+longest kept run per source: {'hermes': 93, 'swe': 70, 'chat': 0, 'math': 0, 'wiki_en': 0, 'wiki_pt': 0}
+eval6: shared shingles 3250/129088 (2.518%), longest run 93 tokens, rows over 96 tokens: 0

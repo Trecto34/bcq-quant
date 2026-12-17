@@ -1,0 +1,134 @@
+{
+  "suite": "bcq-rep-penalty-v1",
+  "version": 1,
+  "seed": 0,
+  "decoding": {
+    "temperature": 0.0,
+    "top_p": 1.0,
+    "top_k": 0,
+    "max_tokens": 1024,
+    "thinking": true
+  },
+  "tasks": [
+    {
+      "id": "reason_01",
+      "kind": "qa",
+      "prompt": "What is the smallest positive integer n such that n! has at least 100 trailing zeros?\nA) 400\nB) 405\nC) 410\nD) 500\nReply with exactly one line: ANSWER: <letter>",
+      "max_tokens": 1024,
+      "answer": "B"
+    },
+    {
+      "id": "reason_02",
+      "kind": "qa",
+      "prompt": "Count the integers n in [1, 1000] such that n^2 + n + 1 is divisible by 7.\nA) 285\nB) 286\nC) 287\nD) 288\nReply with exactly one line: ANSWER: <letter>",
+      "max_tokens": 1024,
+      "answer": "B"
+    },
+    {
+      "id": "reason_03",
+      "kind": "qa",
+      "prompt": "Five one-hour jobs A, B, C, D, E run on one machine. A must precede C, B must precede D, and E must follow C. How many valid job orders are there?\nA) 10\nB) 12\nC) 15\nD) 20\nReply with exactly one line: ANSWER: <letter>",
+      "max_tokens": 1024,
+      "answer": "A"
+    },
+    {
+      "id": "reason_04",
+      "kind": "qa",
+      "prompt": "If 3 machines take 3 minutes to make 3 widgets, how many minutes do 100 machines take to make 100 widgets at the same rate?\nA) 3\nB) 100\nC) 300\nD) 1\nReply with exactly one line: ANSWER: <letter>",
+      "max_tokens": 1024,
+      "answer": "A"
+    },
+    {
+      "id": "reason_05",
+      "kind": "qa",
+      "prompt": "A bat and a ball cost $1.10 together. The bat costs $1.00 more than the ball. How much does the ball cost?\nA) $0.10\nB) $0.05\nC) $0.15\nD) $0.01\nReply with exactly one line: ANSWER: <letter>",
+      "max_tokens": 1024,
+      "answer": "B"
+    },
+    {
+      "id": "reason_06",
+      "kind": "qa",
+      "prompt": "Compute 17^5 - 13^4 exactly.\nA) 1391296\nB) 1391295\nC) 1391297\nD) 1400000\nReply with exactly one line: ANSWER: <letter>",
+      "max_tokens": 1024,
+      "answer": "A"
+    },
+    {
+      "id": "reason_07",
+      "kind": "qa",
+      "prompt": "What is the sum of the decimal digits of 2^10?\nA) 6\nB) 7\nC) 8\nD) 10\nReply with exactly one line: ANSWER: <letter>",
+      "max_tokens": 1024,
+      "answer": "B"
+    },
+    {
+      "id": "reason_08",
+      "kind": "qa",
+      "prompt": "If 8 people each shake hands with every other person exactly once, how many handshakes occur?\nA) 28\nB) 56\nC) 64\nD) 36\nReply with exactly one line: ANSWER: <letter>",
+      "max_tokens": 1024,
+      "answer": "A"
+    },
+    {
+      "id": "code_01",
+      "kind": "code",
+      "prompt": "Write a Python function named longest_increasing_subsequence(nums) that returns the length of the longest strictly increasing subsequence. Return 0 for an empty list.\nRespond with only one Python code block defining the function.",
+      "max_tokens": 1024,
+      "entry": "longest_increasing_subsequence",
+      "test_code": "assert longest_increasing_subsequence([10, 9, 2, 5, 3, 7, 101, 18]) == 4\nassert longest_increasing_subsequence([0, 1, 0, 3, 2, 3]) == 4\nassert longest_increasing_subsequence([7, 7, 7]) == 1\nassert longest_increasing_subsequence([]) == 0\n"
+    },
+    {
+      "id": "code_02",
+      "kind": "code",
+      "prompt": "Write a Python function named eval_rpn(tokens) that evaluates a Reverse Polish Notation expression given as a list of integer strings and operators '+', '-', '*', '/', and returns an integer. Division truncates toward zero, e.g. 7/2 = 3 and -7/2 = -3. Division by zero will not occur.\nRespond with only one Python code block defining the function.",
+      "max_tokens": 1024,
+      "entry": "eval_rpn",
+      "test_code": "assert eval_rpn(['2', '1', '+', '3', '*']) == 9\nassert eval_rpn(['4', '13', '5', '/', '+']) == 6\nassert eval_rpn(['-7', '2', '/']) == -3\nassert eval_rpn(['3', '4', '-', '2', '*']) == -2\n"
+    },
+    {
+      "id": "code_03",
+      "kind": "code",
+      "prompt": "Write a Python class named LRUCache with __init__(self, capacity), get(self, key), and put(self, key, value) implementing an LRU cache. get returns the value for key or -1 if absent; put updates or inserts and evicts the least recently used key when over capacity. Operations must be O(1) average.\nRespond with only one Python code block defining the class.",
+      "max_tokens": 1024,
+      "entry": "LRUCache",
+      "test_code": "c = LRUCache(2)\nc.put(1, 1)\nc.put(2, 2)\nassert c.get(1) == 1\nc.put(3, 3)\nassert c.get(2) == -1\nc.put(4, 4)\nassert c.get(1) == -1\nassert c.get(3) == 3\nassert c.get(4) == 4\n"
+    },
+    {
+      "id": "code_04",
+      "kind": "code",
+      "prompt": "Write a Python function named merge_intervals(intervals) that merges overlapping or touching closed intervals and returns the merged intervals sorted by start. Return [] for an empty list.\nRespond with only one Python code block defining the function.",
+      "max_tokens": 1024,
+      "entry": "merge_intervals",
+      "test_code": "assert merge_intervals([[1, 3], [2, 6], [8, 10], [15, 18]]) == [[1, 6], [8, 10], [15, 18]]\nassert merge_intervals([[1, 4], [4, 5]]) == [[1, 5]]\nassert merge_intervals([]) == []\nassert merge_intervals([[1, 2]]) == [[1, 2]]\n"
+    },
+    {
+      "id": "code_05",
+      "kind": "code",
+      "prompt": "Write a Python function named top_k_frequent(nums, k) that returns a list of the k most frequent integers in nums, in any order.\nRespond with only one Python code block defining the function.",
+      "max_tokens": 1024,
+      "entry": "top_k_frequent",
+      "test_code": "assert sorted(top_k_frequent([1, 1, 1, 2, 2, 3], 2)) == [1, 2]\nassert sorted(top_k_frequent([1], 1)) == [1]\nassert sorted(top_k_frequent([4, 4, 4, 5, 5, 6], 2)) == [4, 5]\n"
+    },
+    {
+      "id": "code_06",
+      "kind": "code",
+      "prompt": "Write a Python function named min_window_substring(s, t) that returns the shortest substring of s containing every character of t at least once, or the empty string if none exists.\nRespond with only one Python code block defining the function.",
+      "max_tokens": 1024,
+      "entry": "min_window_substring",
+      "test_code": "assert min_window_substring('ADOBECODEBANC', 'ABC') == 'BANC'\nassert min_window_substring('a', 'a') == 'a'\nassert min_window_substring('a', 'aa') == ''\n"
+    },
+    {
+      "id": "code_07",
+      "kind": "code",
+      "prompt": "Write a Python function named coin_change(coins, amount) that returns the minimum number of coins needed to make amount using unlimited coins, or -1 if impossible. Return 0 for amount 0.\nRespond with only one Python code block defining the function.",
+      "max_tokens": 1024,
+      "entry": "coin_change",
+      "test_code": "assert coin_change([1, 2, 5], 11) == 3\nassert coin_change([2], 3) == -1\nassert coin_change([1], 0) == 0\nassert coin_change([3, 5], 8) == 2\n"
+    },
+    {
+      "id": "code_08",
+      "kind": "code",
+      "prompt": "Write a Python function named num_islands(grid) that returns the number of 4-connected islands of '1' in a grid given as a list of strings of '1' and '0'. Return 0 for an empty grid.\nRespond with only one Python code block defining the function.",
+      "max_tokens": 1024,
+      "entry": "num_islands",
+      "test_code": "assert num_islands(['11110', '11010', '11000', '00000']) == 1\nassert num_islands(['11000', '11000', '00100', '00011']) == 3\nassert num_islands([]) == 0\n"
+    }
+  ]
+}

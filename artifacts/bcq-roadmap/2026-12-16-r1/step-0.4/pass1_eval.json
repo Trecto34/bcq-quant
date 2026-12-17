@@ -1,0 +1,305 @@
+{
+  "suite": "bcq-pass1-v1",
+  "suite_version": 1,
+  "baseline": "v4a-cal4a-u8",
+  "manifest_sha256": "bf617ee779184db5879339adfd66271d7613f73a991ec89bfb44130f7077090e",
+  "seed": 0,
+  "decoding": {
+    "temperature": 0.0,
+    "top_p": 1.0,
+    "top_k": 0,
+    "max_tokens": 96,
+    "thinking": false
+  },
+  "grade_rule": {
+    "qa": "ANSWER: <letter> exact letter match; reported separately from generation",
+    "code": "extract last fenced Python block; hidden assert tests in isolated subprocess (5s timeout; no imports/dunders)",
+    "tool": "extract JSON object; exact tool name + strict expected argument schema/value rules",
+    "loop": "loop if an 8-token ngram repeats >=3 times or a nonempty line repeats >=3 times",
+    "truncation": "finish_reason == length OR completion_tokens >= max_tokens"
+  },
+  "metrics": {
+    "qa": {
+      "n": 6,
+      "correct": 6,
+      "score": 1.0
+    },
+    "generation": {
+      "n": 10,
+      "passed": 10,
+      "pass@1": 1.0,
+      "code": {
+        "n": 5,
+        "passed": 5,
+        "pass@1": 1.0
+      },
+      "tool": {
+        "n": 5,
+        "passed": 5,
+        "pass@1": 1.0
+      }
+    },
+    "loops": {
+      "n": 16,
+      "tasks_with_loop": 0,
+      "loop_rate": 0.0,
+      "truncated": 0,
+      "truncation_rate": 0.0,
+      "mean_completion_tokens": 21.438
+    },
+    "harness_errors": 0
+  },
+  "tasks": [
+    {
+      "id": "qa_01",
+      "kind": "qa",
+      "passed": true,
+      "error": null,
+      "got": "A",
+      "expected": "A",
+      "finish_reason": "stop",
+      "completion_tokens": 4,
+      "latency_s": 0.303,
+      "truncated": false,
+      "max_ngram8_repeat": 0,
+      "max_line_repeat": 1,
+      "loop": false
+    },
+    {
+      "id": "qa_02",
+      "kind": "qa",
+      "passed": true,
+      "error": null,
+      "got": "C",
+      "expected": "C",
+      "finish_reason": "stop",
+      "completion_tokens": 4,
+      "latency_s": 0.234,
+      "truncated": false,
+      "max_ngram8_repeat": 0,
+      "max_line_repeat": 1,
+      "loop": false
+    },
+    {
+      "id": "qa_03",
+      "kind": "qa",
+      "passed": true,
+      "error": null,
+      "got": "D",
+      "expected": "D",
+      "finish_reason": "stop",
+      "completion_tokens": 4,
+      "latency_s": 0.23,
+      "truncated": false,
+      "max_ngram8_repeat": 0,
+      "max_line_repeat": 1,
+      "loop": false
+    },
+    {
+      "id": "qa_04",
+      "kind": "qa",
+      "passed": true,
+      "error": null,
+      "got": "C",
+      "expected": "C",
+      "finish_reason": "stop",
+      "completion_tokens": 4,
+      "latency_s": 0.226,
+      "truncated": false,
+      "max_ngram8_repeat": 0,
+      "max_line_repeat": 1,
+      "loop": false
+    },
+    {
+      "id": "qa_05",
+      "kind": "qa",
+      "passed": true,
+      "error": null,
+      "got": "A",
+      "expected": "A",
+      "finish_reason": "stop",
+      "completion_tokens": 4,
+      "latency_s": 0.241,
+      "truncated": false,
+      "max_ngram8_repeat": 0,
+      "max_line_repeat": 1,
+      "loop": false
+    },
+    {
+      "id": "qa_06",
+      "kind": "qa",
+      "passed": true,
+      "error": null,
+      "got": "A",
+      "expected": "A",
+      "finish_reason": "stop",
+      "completion_tokens": 4,
+      "latency_s": 0.23,
+      "truncated": false,
+      "max_ngram8_repeat": 0,
+      "max_line_repeat": 1,
+      "loop": false
+    },
+    {
+      "id": "code_01",
+      "kind": "code",
+      "passed": true,
+      "error": null,
+      "finish_reason": "stop",
+      "completion_tokens": 17,
+      "latency_s": 0.351,
+      "truncated": false,
+      "max_ngram8_repeat": 1,
+      "max_line_repeat": 1,
+      "loop": false
+    },
+    {
+      "id": "code_02",
+      "kind": "code",
+      "passed": true,
+      "error": null,
+      "finish_reason": "stop",
+      "completion_tokens": 31,
+      "latency_s": 0.506,
+      "truncated": false,
+      "max_ngram8_repeat": 1,
+      "max_line_repeat": 1,
+      "loop": false
+    },
+    {
+      "id": "code_03",
+      "kind": "code",
+      "passed": true,
+      "error": null,
+      "finish_reason": "stop",
+      "completion_tokens": 53,
+      "latency_s": 0.726,
+      "truncated": false,
+      "max_ngram8_repeat": 1,
+      "max_line_repeat": 1,
+      "loop": false
+    },
+    {
+      "id": "code_04",
+      "kind": "code",
+      "passed": true,
+      "error": null,
+      "finish_reason": "stop",
+      "completion_tokens": 67,
+      "latency_s": 0.869,
+      "truncated": false,
+      "max_ngram8_repeat": 1,
+      "max_line_repeat": 1,
+      "loop": false
+    },
+    {
+      "id": "code_05",
+      "kind": "code",
+      "passed": true,
+      "error": null,
+      "finish_reason": "stop",
+      "completion_tokens": 48,
+      "latency_s": 0.681,
+      "truncated": false,
+      "max_ngram8_repeat": 1,
+      "max_line_repeat": 1,
+      "loop": false
+    },
+    {
+      "id": "tool_01",
+      "kind": "tool",
+      "passed": true,
+      "error": null,
+      "got": {
+        "name": "get_weather",
+        "arguments": {
+          "city": "Lisbon",
+          "unit": "c"
+        }
+      },
+      "finish_reason": "stop",
+      "completion_tokens": 24,
+      "latency_s": 0.453,
+      "truncated": false,
+      "max_ngram8_repeat": 1,
+      "max_line_repeat": 1,
+      "loop": false
+    },
+    {
+      "id": "tool_02",
+      "kind": "tool",
+      "passed": true,
+      "error": null,
+      "got": {
+        "name": "search_docs",
+        "arguments": {
+          "query": "kv cache",
+          "limit": 5
+        }
+      },
+      "finish_reason": "stop",
+      "completion_tokens": 23,
+      "latency_s": 0.438,
+      "truncated": false,
+      "max_ngram8_repeat": 1,
+      "max_line_repeat": 1,
+      "loop": false
+    },
+    {
+      "id": "tool_03",
+      "kind": "tool",
+      "passed": true,
+      "error": null,
+      "got": {
+        "name": "get_time",
+        "arguments": {
+          "timezone": "Asia/Tokyo"
+        }
+      },
+      "finish_reason": "stop",
+      "completion_tokens": 19,
+      "latency_s": 0.405,
+      "truncated": false,
+      "max_ngram8_repeat": 1,
+      "max_line_repeat": 1,
+      "loop": false
+    },
+    {
+      "id": "tool_04",
+      "kind": "tool",
+      "passed": true,
+      "error": null,
+      "got": {
+        "tool": null,
+        "answer": "391"
+      },
+      "finish_reason": "stop",
+      "completion_tokens": 13,
+      "latency_s": 0.355,
+      "truncated": false,
+      "max_ngram8_repeat": 1,
+      "max_line_repeat": 1,
+      "loop": false
+    },
+    {
+      "id": "tool_05",
+      "kind": "tool",
+      "passed": true,
+      "error": null,
+      "got": {
+        "name": "send_email",
+        "arguments": {
+          "to": "ana@example.com",
+          "subject": "Status"
+        }
+      },
+      "finish_reason": "stop",
+      "completion_tokens": 24,
+      "latency_s": 0.451,
+      "truncated": false,
+      "max_ngram8_repeat": 1,
+      "max_line_repeat": 1,
+      "loop": false
+    }
+  ]
+}

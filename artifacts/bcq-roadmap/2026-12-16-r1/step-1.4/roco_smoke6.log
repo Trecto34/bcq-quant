@@ -1,0 +1,9 @@
+/home/trecto/bcq/.venv/lib/python3.12/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+  warn_once(FP_FUSION_DEFAULT_WARNING)
+Traceback (most recent call last):
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/tests/step14/roco_norm.py", line 208, in <module>
+    main()
+  File "/home/trecto/bcq-quant/.worktrees/bcq-research/tests/step14/roco_norm.py", line 167, in main
+    h = lm.embed_ids(corp[b:b + nrows]).to(dev)
+                                ^^^^^
+UnboundLocalError: cannot access local variable 'nrows' where it is not associated with a value

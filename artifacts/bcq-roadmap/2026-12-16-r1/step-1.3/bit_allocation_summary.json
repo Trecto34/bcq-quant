@@ -1,0 +1,1024 @@
+{
+  "step": "1.3",
+  "baseline_commit": "9ee6e3cc61b247b4347acfa015a61425ff71aa76",
+  "candidate_alloc": "alloc_v4a_step13_casa_tail.json",
+  "sensitivity": "casa",
+  "tail_regularization": {
+    "enabled": true,
+    "min_layer_bpw": 2.5,
+    "max_low_frac": 0.6,
+    "min_high_frac": 0.01,
+    "feasible": true
+  },
+  "resident_gib": 11.97809150069952,
+  "resident_total_bytes": 12861377816,
+  "resident_lt_12gib": true,
+  "bpw_target": 2.67,
+  "bpw_experts": 2.6699869791666666,
+  "counts": {
+    "pv2": 7120,
+    "pv25": 5211,
+    "pv3": 6376,
+    "nf4b": 1773
+  },
+  "pred_obj_candidate": 0.18205677531009132,
+  "pred_obj_scalar": 0.1946895970617321,
+  "summary": {
+    "gu_bpw": 2.622509765625,
+    "dn_bpw": 2.76494140625,
+    "early_bpw": 2.69228515625,
+    "late_bpw": 2.647688802083333,
+    "min_layer_bpw": 2.5006510416666665,
+    "max_layer_bpw": 2.740234375
+  },
+  "scalar_summary": {
+    "gu_bpw": 2.615185546875,
+    "dn_bpw": 2.77958984375,
+    "early_bpw": 2.7045572916666667,
+    "late_bpw": 2.6354166666666665,
+    "min_layer_bpw": 2.4166666666666665,
+    "max_layer_bpw": 2.7447916666666665
+  },
+  "casa_avg_mult": 16.618493498221323,
+  "casa_max_mult": 100.0,
+  "per_layer": {
+    "0": {
+      "bpw": 2.707682,
+      "codec_counts": {
+        "pv2": 166,
+        "pv25": 112,
+        "pv3": 186,
+        "nf4b": 48
+      },
+      "low_count": 166,
+      "high_count": 48,
+      "n_experts_total": 512
+    },
+    "1": {
+      "bpw": 2.715495,
+      "codec_counts": {
+        "pv25": 140,
+        "pv2": 143,
+        "pv3": 183,
+        "nf4b": 46
+      },
+      "low_count": 143,
+      "high_count": 46,
+      "n_experts_total": 512
+    },
+    "2": {
+      "bpw": 2.718099,
+      "codec_counts": {
+        "pv25": 152,
+        "pv3": 176,
+        "pv2": 137,
+        "nf4b": 47
+      },
+      "low_count": 137,
+      "high_count": 47,
+      "n_experts_total": 512
+    },
+    "3": {
+      "bpw": 2.679036,
+      "codec_counts": {
+        "pv2": 156,
+        "pv25": 156,
+        "pv3": 158,
+        "nf4b": 42
+      },
+      "low_count": 156,
+      "high_count": 42,
+      "n_experts_total": 512
+    },
+    "4": {
+      "bpw": 2.698568,
+      "codec_counts": {
+        "pv25": 142,
+        "pv2": 148,
+        "pv3": 178,
+        "nf4b": 44
+      },
+      "low_count": 148,
+      "high_count": 44,
+      "n_experts_total": 512
+    },
+    "5": {
+      "bpw": 2.684245,
+      "codec_counts": {
+        "nf4b": 45,
+        "pv3": 163,
+        "pv25": 146,
+        "pv2": 158
+      },
+      "low_count": 158,
+      "high_count": 45,
+      "n_experts_total": 512
+    },
+    "6": {
+      "bpw": 2.621745,
+      "codec_counts": {
+        "pv3": 126,
+        "pv2": 207,
+        "pv25": 121,
+        "nf4b": 58
+      },
+      "low_count": 207,
+      "high_count": 58,
+      "n_experts_total": 512
+    },
+    "7": {
+      "bpw": 2.648438,
+      "codec_counts": {
+        "pv2": 194,
+        "pv3": 139,
+        "nf4b": 56,
+        "pv25": 123
+      },
+      "low_count": 194,
+      "high_count": 56,
+      "n_experts_total": 512
+    },
+    "8": {
+      "bpw": 2.72526,
+      "codec_counts": {
+        "nf4b": 46,
+        "pv3": 183,
+        "pv2": 124,
+        "pv25": 159
+      },
+      "low_count": 124,
+      "high_count": 46,
+      "n_experts_total": 512
+    },
+    "9": {
+      "bpw": 2.710286,
+      "codec_counts": {
+        "pv2": 136,
+        "pv3": 191,
+        "pv25": 145,
+        "nf4b": 40
+      },
+      "low_count": 136,
+      "high_count": 40,
+      "n_experts_total": 512
+    },
+    "10": {
+      "bpw": 2.682943,
+      "codec_counts": {
+        "pv25": 144,
+        "pv2": 150,
+        "pv3": 178,
+        "nf4b": 40
+      },
+      "low_count": 150,
+      "high_count": 40,
+      "n_experts_total": 512
+    },
+    "11": {
+      "bpw": 2.682292,
+      "codec_counts": {
+        "nf4b": 35,
+        "pv25": 174,
+        "pv3": 164,
+        "pv2": 139
+      },
+      "low_count": 139,
+      "high_count": 35,
+      "n_experts_total": 512
+    },
+    "12": {
+      "bpw": 2.740234,
+      "codec_counts": {
+        "pv3": 207,
+        "pv25": 140,
+        "pv2": 122,
+        "nf4b": 43
+      },
+      "low_count": 122,
+      "high_count": 43,
+      "n_experts_total": 512
+    },
+    "13": {
+      "bpw": 2.697266,
+      "codec_counts": {
+        "pv2": 123,
+        "pv3": 185,
+        "pv25": 172,
+        "nf4b": 32
+      },
+      "low_count": 123,
+      "high_count": 32,
+      "n_experts_total": 512
+    },
+    "14": {
+      "bpw": 2.716146,
+      "codec_counts": {
+        "pv25": 133,
+        "pv3": 179,
+        "pv2": 152,
+        "nf4b": 48
+      },
+      "low_count": 152,
+      "high_count": 48,
+      "n_experts_total": 512
+    },
+    "15": {
+      "bpw": 2.684245,
+      "codec_counts": {
+        "pv25": 153,
+        "pv2": 144,
+        "pv3": 171,
+        "nf4b": 44
+      },
+      "low_count": 144,
+      "high_count": 44,
+      "n_experts_total": 512
+    },
+    "16": {
+      "bpw": 2.67513,
+      "codec_counts": {
+        "pv25": 152,
+        "pv3": 154,
+        "pv2": 156,
+        "nf4b": 50
+      },
+      "low_count": 156,
+      "high_count": 50,
+      "n_experts_total": 512
+    },
+    "17": {
+      "bpw": 2.682943,
+      "codec_counts": {
+        "pv2": 142,
+        "pv25": 157,
+        "pv3": 171,
+        "nf4b": 42
+      },
+      "low_count": 142,
+      "high_count": 42,
+      "n_experts_total": 512
+    },
+    "18": {
+      "bpw": 2.722005,
+      "codec_counts": {
+        "pv3": 180,
+        "pv25": 144,
+        "pv2": 140,
+        "nf4b": 48
+      },
+      "low_count": 140,
+      "high_count": 48,
+      "n_experts_total": 512
+    },
+    "19": {
+      "bpw": 2.653646,
+      "codec_counts": {
+        "pv2": 198,
+        "pv3": 151,
+        "pv25": 108,
+        "nf4b": 55
+      },
+      "low_count": 198,
+      "high_count": 55,
+      "n_experts_total": 512
+    },
+    "20": {
+      "bpw": 2.705078,
+      "codec_counts": {
+        "pv3": 176,
+        "pv2": 147,
+        "nf4b": 49,
+        "pv25": 140
+      },
+      "low_count": 147,
+      "high_count": 49,
+      "n_experts_total": 512
+    },
+    "21": {
+      "bpw": 2.740234,
+      "codec_counts": {
+        "pv25": 141,
+        "pv3": 219,
+        "pv2": 116,
+        "nf4b": 36
+      },
+      "low_count": 116,
+      "high_count": 36,
+      "n_experts_total": 512
+    },
+    "22": {
+      "bpw": 2.673177,
+      "codec_counts": {
+        "pv3": 140,
+        "pv2": 151,
+        "pv25": 172,
+        "nf4b": 49
+      },
+      "low_count": 151,
+      "high_count": 49,
+      "n_experts_total": 512
+    },
+    "23": {
+      "bpw": 2.720703,
+      "codec_counts": {
+        "pv3": 190,
+        "pv2": 148,
+        "pv25": 127,
+        "nf4b": 47
+      },
+      "low_count": 148,
+      "high_count": 47,
+      "n_experts_total": 512
+    },
+    "24": {
+      "bpw": 2.608724,
+      "codec_counts": {
+        "pv2": 207,
+        "nf4b": 51,
+        "pv3": 121,
+        "pv25": 133
+      },
+      "low_count": 207,
+      "high_count": 51,
+      "n_experts_total": 512
+    },
+    "25": {
+      "bpw": 2.71224,
+      "codec_counts": {
+        "pv25": 138,
+        "pv3": 185,
+        "nf4b": 45,
+        "pv2": 144
+      },
+      "low_count": 144,
+      "high_count": 45,
+      "n_experts_total": 512
+    },
+    "26": {
+      "bpw": 2.629557,
+      "codec_counts": {
+        "pv2": 212,
+        "pv3": 149,
+        "pv25": 109,
+        "nf4b": 42
+      },
+      "low_count": 212,
+      "high_count": 42,
+      "n_experts_total": 512
+    },
+    "27": {
+      "bpw": 2.636068,
+      "codec_counts": {
+        "pv2": 184,
+        "pv25": 141,
+        "pv3": 143,
+        "nf4b": 44
+      },
+      "low_count": 184,
+      "high_count": 44,
+      "n_experts_total": 512
+    },
+    "28": {
+      "bpw": 2.675781,
+      "codec_counts": {
+        "pv3": 166,
+        "pv25": 132,
+        "pv2": 171,
+        "nf4b": 43
+      },
+      "low_count": 171,
+      "high_count": 43,
+      "n_experts_total": 512
+    },
+    "29": {
+      "bpw": 2.658854,
+      "codec_counts": {
+        "pv2": 188,
+        "pv3": 137,
+        "pv25": 134,
+        "nf4b": 53
+      },
+      "low_count": 188,
+      "high_count": 53,
+      "n_experts_total": 512
+    },
+    "30": {
+      "bpw": 2.686849,
+      "codec_counts": {
+        "pv25": 130,
+        "pv3": 151,
+        "pv2": 175,
+        "nf4b": 56
+      },
+      "low_count": 175,
+      "high_count": 56,
+      "n_experts_total": 512
+    },
+    "31": {
+      "bpw": 2.614583,
+      "codec_counts": {
+        "pv25": 122,
+        "pv3": 133,
+        "pv2": 212,
+        "nf4b": 45
+      },
+      "low_count": 212,
+      "high_count": 45,
+      "n_experts_total": 512
+    },
+    "32": {
+      "bpw": 2.63737,
+      "codec_counts": {
+        "pv25": 130,
+        "pv3": 134,
+        "nf4b": 49,
+        "pv2": 199
+      },
+      "low_count": 199,
+      "high_count": 49,
+      "n_experts_total": 512
+    },
+    "33": {
+      "bpw": 2.636719,
+      "codec_counts": {
+        "pv2": 216,
+        "pv3": 151,
+        "pv25": 95,
+        "nf4b": 50
+      },
+      "low_count": 216,
+      "high_count": 50,
+      "n_experts_total": 512
+    },
+    "34": {
+      "bpw": 2.66862,
+      "codec_counts": {
+        "pv2": 193,
+        "pv3": 158,
+        "nf4b": 53,
+        "pv25": 108
+      },
+      "low_count": 193,
+      "high_count": 53,
+      "n_experts_total": 512
+    },
+    "35": {
+      "bpw": 2.649089,
+      "codec_counts": {
+        "pv25": 92,
+        "pv2": 209,
+        "pv3": 164,
+        "nf4b": 47
+      },
+      "low_count": 209,
+      "high_count": 47,
+      "n_experts_total": 512
+    },
+    "36": {
+      "bpw": 2.582682,
+      "codec_counts": {
+        "pv3": 110,
+        "pv25": 70,
+        "nf4b": 25,
+        "pv2": 307
+      },
+      "low_count": 307,
+      "high_count": 25,
+      "n_experts_total": 512
+    },
+    "37": {
+      "bpw": 2.696615,
+      "codec_counts": {
+        "nf4b": 52,
+        "pv2": 307,
+        "pv25": 37,
+        "pv3": 116
+      },
+      "low_count": 307,
+      "high_count": 52,
+      "n_experts_total": 512
+    },
+    "38": {
+      "bpw": 2.520182,
+      "codec_counts": {
+        "pv2": 307,
+        "pv3": 111,
+        "pv25": 82,
+        "nf4b": 12
+      },
+      "low_count": 307,
+      "high_count": 12,
+      "n_experts_total": 512
+    },
+    "39": {
+      "bpw": 2.500651,
+      "codec_counts": {
+        "pv25": 105,
+        "pv3": 99,
+        "pv2": 292,
+        "nf4b": 16
+      },
+      "low_count": 292,
+      "high_count": 16,
+      "n_experts_total": 512
+    }
+  },
+  "scalar_per_layer": {
+    "0": {
+      "bpw": 2.714193,
+      "codec_counts": {
+        "pv25": 134,
+        "pv3": 186,
+        "pv2": 148,
+        "nf4b": 44
+      },
+      "low_count": 148,
+      "high_count": 44,
+      "n_experts_total": 512
+    },
+    "1": {
+      "bpw": 2.71875,
+      "codec_counts": {
+        "pv25": 109,
+        "pv3": 228,
+        "pv2": 145,
+        "nf4b": 30
+      },
+      "low_count": 145,
+      "high_count": 30,
+      "n_experts_total": 512
+    },
+    "2": {
+      "bpw": 2.729818,
+      "codec_counts": {
+        "pv3": 226,
+        "pv25": 123,
+        "pv2": 131,
+        "nf4b": 32
+      },
+      "low_count": 131,
+      "high_count": 32,
+      "n_experts_total": 512
+    },
+    "3": {
+      "bpw": 2.65625,
+      "codec_counts": {
+        "pv2": 166,
+        "pv3": 167,
+        "pv25": 140,
+        "nf4b": 39
+      },
+      "low_count": 166,
+      "high_count": 39,
+      "n_experts_total": 512
+    },
+    "4": {
+      "bpw": 2.715495,
+      "codec_counts": {
+        "pv2": 140,
+        "pv3": 223,
+        "pv25": 119,
+        "nf4b": 30
+      },
+      "low_count": 140,
+      "high_count": 30,
+      "n_experts_total": 512
+    },
+    "5": {
+      "bpw": 2.694661,
+      "codec_counts": {
+        "nf4b": 39,
+        "pv25": 117,
+        "pv3": 194,
+        "pv2": 162
+      },
+      "low_count": 162,
+      "high_count": 39,
+      "n_experts_total": 512
+    },
+    "6": {
+      "bpw": 2.665365,
+      "codec_counts": {
+        "pv3": 164,
+        "pv2": 169,
+        "pv25": 132,
+        "nf4b": 47
+      },
+      "low_count": 169,
+      "high_count": 47,
+      "n_experts_total": 512
+    },
+    "7": {
+      "bpw": 2.667318,
+      "codec_counts": {
+        "pv2": 150,
+        "pv3": 154,
+        "nf4b": 42,
+        "pv25": 166
+      },
+      "low_count": 150,
+      "high_count": 42,
+      "n_experts_total": 512
+    },
+    "8": {
+      "bpw": 2.71875,
+      "codec_counts": {
+        "nf4b": 35,
+        "pv3": 203,
+        "pv2": 122,
+        "pv25": 152
+      },
+      "low_count": 122,
+      "high_count": 35,
+      "n_experts_total": 512
+    },
+    "9": {
+      "bpw": 2.716797,
+      "codec_counts": {
+        "pv2": 137,
+        "pv25": 128,
+        "pv3": 211,
+        "nf4b": 36
+      },
+      "low_count": 137,
+      "high_count": 36,
+      "n_experts_total": 512
+    },
+    "10": {
+      "bpw": 2.69401,
+      "codec_counts": {
+        "pv25": 153,
+        "pv2": 132,
+        "pv3": 195,
+        "nf4b": 32
+      },
+      "low_count": 132,
+      "high_count": 32,
+      "n_experts_total": 512
+    },
+    "11": {
+      "bpw": 2.703125,
+      "codec_counts": {
+        "pv3": 212,
+        "pv25": 144,
+        "nf4b": 28,
+        "pv2": 128
+      },
+      "low_count": 128,
+      "high_count": 28,
+      "n_experts_total": 512
+    },
+    "12": {
+      "bpw": 2.723307,
+      "codec_counts": {
+        "pv3": 220,
+        "pv2": 129,
+        "pv25": 129,
+        "nf4b": 34
+      },
+      "low_count": 129,
+      "high_count": 34,
+      "n_experts_total": 512
+    },
+    "13": {
+      "bpw": 2.722656,
+      "codec_counts": {
+        "pv2": 132,
+        "pv3": 202,
+        "nf4b": 38,
+        "pv25": 140
+      },
+      "low_count": 132,
+      "high_count": 38,
+      "n_experts_total": 512
+    },
+    "14": {
+      "bpw": 2.744792,
+      "codec_counts": {
+        "pv3": 195,
+        "pv25": 196,
+        "pv2": 88,
+        "nf4b": 33
+      },
+      "low_count": 88,
+      "high_count": 33,
+      "n_experts_total": 512
+    },
+    "15": {
+      "bpw": 2.725911,
+      "codec_counts": {
+        "pv25": 152,
+        "pv3": 207,
+        "pv2": 117,
+        "nf4b": 36
+      },
+      "low_count": 117,
+      "high_count": 36,
+      "n_experts_total": 512
+    },
+    "16": {
+      "bpw": 2.693359,
+      "codec_counts": {
+        "pv25": 138,
+        "pv2": 146,
+        "pv3": 185,
+        "nf4b": 43
+      },
+      "low_count": 146,
+      "high_count": 43,
+      "n_experts_total": 512
+    },
+    "17": {
+      "bpw": 2.694661,
+      "codec_counts": {
+        "pv2": 129,
+        "pv25": 170,
+        "pv3": 170,
+        "nf4b": 43
+      },
+      "low_count": 129,
+      "high_count": 43,
+      "n_experts_total": 512
+    },
+    "18": {
+      "bpw": 2.727214,
+      "codec_counts": {
+        "pv3": 201,
+        "pv25": 141,
+        "pv2": 129,
+        "nf4b": 41
+      },
+      "low_count": 129,
+      "high_count": 41,
+      "n_experts_total": 512
+    },
+    "19": {
+      "bpw": 2.664714,
+      "codec_counts": {
+        "pv2": 177,
+        "pv3": 157,
+        "pv25": 130,
+        "nf4b": 48
+      },
+      "low_count": 177,
+      "high_count": 48,
+      "n_experts_total": 512
+    },
+    "20": {
+      "bpw": 2.705729,
+      "codec_counts": {
+        "pv3": 188,
+        "pv25": 147,
+        "pv2": 137,
+        "nf4b": 40
+      },
+      "low_count": 137,
+      "high_count": 40,
+      "n_experts_total": 512
+    },
+    "21": {
+      "bpw": 2.735026,
+      "codec_counts": {
+        "pv25": 158,
+        "pv3": 209,
+        "pv2": 110,
+        "nf4b": 35
+      },
+      "low_count": 110,
+      "high_count": 35,
+      "n_experts_total": 512
+    },
+    "22": {
+      "bpw": 2.704427,
+      "codec_counts": {
+        "pv3": 178,
+        "pv25": 166,
+        "pv2": 127,
+        "nf4b": 41
+      },
+      "low_count": 127,
+      "high_count": 41,
+      "n_experts_total": 512
+    },
+    "23": {
+      "bpw": 2.691406,
+      "codec_counts": {
+        "pv3": 181,
+        "pv2": 143,
+        "pv25": 149,
+        "nf4b": 39
+      },
+      "low_count": 143,
+      "high_count": 39,
+      "n_experts_total": 512
+    },
+    "24": {
+      "bpw": 2.681641,
+      "codec_counts": {
+        "pv2": 166,
+        "pv3": 163,
+        "nf4b": 47,
+        "pv25": 136
+      },
+      "low_count": 166,
+      "high_count": 47,
+      "n_experts_total": 512
+    },
+    "25": {
+      "bpw": 2.688151,
+      "codec_counts": {
+        "pv25": 168,
+        "pv3": 166,
+        "pv2": 138,
+        "nf4b": 40
+      },
+      "low_count": 138,
+      "high_count": 40,
+      "n_experts_total": 512
+    },
+    "26": {
+      "bpw": 2.654948,
+      "codec_counts": {
+        "pv25": 127,
+        "pv2": 185,
+        "pv3": 162,
+        "nf4b": 38
+      },
+      "low_count": 185,
+      "high_count": 38,
+      "n_experts_total": 512
+    },
+    "27": {
+      "bpw": 2.649089,
+      "codec_counts": {
+        "pv2": 175,
+        "pv25": 154,
+        "pv3": 139,
+        "nf4b": 44
+      },
+      "low_count": 175,
+      "high_count": 44,
+      "n_experts_total": 512
+    },
+    "28": {
+      "bpw": 2.666016,
+      "codec_counts": {
+        "pv3": 173,
+        "pv25": 135,
+        "pv2": 167,
+        "nf4b": 37
+      },
+      "low_count": 167,
+      "high_count": 37,
+      "n_experts_total": 512
+    },
+    "29": {
+      "bpw": 2.664714,
+      "codec_counts": {
+        "pv2": 185,
+        "pv25": 123,
+        "pv3": 161,
+        "nf4b": 43
+      },
+      "low_count": 185,
+      "high_count": 43,
+      "n_experts_total": 512
+    },
+    "30": {
+      "bpw": 2.663411,
+      "codec_counts": {
+        "pv25": 124,
+        "pv3": 160,
+        "pv2": 182,
+        "nf4b": 46
+      },
+      "low_count": 182,
+      "high_count": 46,
+      "n_experts_total": 512
+    },
+    "31": {
+      "bpw": 2.623047,
+      "codec_counts": {
+        "pv25": 137,
+        "pv3": 134,
+        "pv2": 199,
+        "nf4b": 42
+      },
+      "low_count": 199,
+      "high_count": 42,
+      "n_experts_total": 512
+    },
+    "32": {
+      "bpw": 2.670573,
+      "codec_counts": {
+        "pv3": 155,
+        "pv25": 141,
+        "nf4b": 43,
+        "pv2": 173
+      },
+      "low_count": 173,
+      "high_count": 43,
+      "n_experts_total": 512
+    },
+    "33": {
+      "bpw": 2.651693,
+      "codec_counts": {
+        "pv2": 192,
+        "pv3": 165,
+        "pv25": 112,
+        "nf4b": 43
+      },
+      "low_count": 192,
+      "high_count": 43,
+      "n_experts_total": 512
+    },
+    "34": {
+      "bpw": 2.667969,
+      "codec_counts": {
+        "pv2": 189,
+        "pv3": 168,
+        "pv25": 109,
+        "nf4b": 46
+      },
+      "low_count": 189,
+      "high_count": 46,
+      "n_experts_total": 512
+    },
+    "35": {
+      "bpw": 2.643229,
+      "codec_counts": {
+        "pv3": 164,
+        "pv2": 202,
+        "pv25": 103,
+        "nf4b": 43
+      },
+      "low_count": 202,
+      "high_count": 43,
+      "n_experts_total": 512
+    },
+    "36": {
+      "bpw": 2.429688,
+      "codec_counts": {
+        "pv3": 86,
+        "pv25": 85,
+        "pv2": 337,
+        "nf4b": 4
+      },
+      "low_count": 337,
+      "high_count": 4,
+      "n_experts_total": 512
+    },
+    "37": {
+      "bpw": 2.416667,
+      "codec_counts": {
+        "pv3": 81,
+        "pv2": 349,
+        "pv25": 76,
+        "nf4b": 6
+      },
+      "low_count": 349,
+      "high_count": 6,
+      "n_experts_total": 512
+    },
+    "38": {
+      "bpw": 2.540365,
+      "codec_counts": {
+        "pv2": 242,
+        "pv3": 129,
+        "pv25": 134,
+        "nf4b": 7
+      },
+      "low_count": 242,
+      "high_count": 7,
+      "n_experts_total": 512
+    },
+    "39": {
+      "bpw": 2.560547,
+      "codec_counts": {
+        "pv25": 114,
+        "pv3": 133,
+        "pv2": 248,
+        "nf4b": 17
+      },
+      "low_count": 248,
+      "high_count": 17,
+      "n_experts_total": 512
+    }
+  },
+  "tail_safeguards_check": {
+    "min_layer_bpw_candidate": 2.500651,
+    "min_layer_bpw_scalar": 2.416667,
+    "max_low_frac_candidate": 0.599609375,
+    "max_low_frac_scalar": 0.681640625,
+    "min_high_count_candidate": 12,
+    "min_high_count_scalar": 4
+  },
+  "candidate_total_GiB": 10.012,
+  "baseline_scalar_experts_bytes": 10750787584,
+  "old_baseline_alloc_counts": {
+    "pv2": 6620,
+    "pv25": 5409,
+    "pv3": 7001,
+    "nf4b": 1450
+  }
+}
