@@ -176,6 +176,20 @@ artifacts/bcq-roadmap/<run_id>/
 * **Rejection Criteria (REJECT):**
   * Improves calibration/routing metrics only while hurting held-out perplexity or `pass@1`.
 
+### TODO [ ] Step 1.5: RCO-Inspired `down_proj` vs. `gate_up` Bit Asymmetry Audit (Fast-Fail)
+* **Refs:** ISTA-DASLab RCO (llama.cpp tensor allocation recipes, `tensor-allocation/*.rco-allocation.txt`), https://arxiv.org/abs/2610.28537
+* **Hypothesis:** ISTA-DASLab's task-loss RCO allocations (`Q2_K_XL`, `Q3_K_XXS`, `Q3_K`) consistently assign higher precision to `down_proj` than `gate`/`up` across layers. If `alloc_v4a_cal4a_u8` under-allocates `down_proj` relative to `gate_up`, shifting bits at iso-size (`<12.0 GiB` resident, zero shader change) may recover assistant KL without the tail-floor penalty seen in Step 1.3.
+* **Artifacts to Produce (`step-1.5/`):**
+  * `PLAN.md`, `OUTPUT.md`, `DECISION.md`
+  * `rco_bit_asymmetry.json` (per-layer `down` vs. `gate_up` bpw for `alloc_v4a_cal4a_u8` vs. the published RCO curves, plus the early-exit verdict)
+  * `ab_step1_5_eval.json` (only if the pre-screen passes: `eval6` KL + CI, WikiText-2 PPL)
+* **Pre-screen (CPU-only, ~15 min):** Inspect per-layer `down` vs. `gate_up` bpw in `alloc_v4a_cal4a_u8` against the published RCO allocation curves. **Early-exit / skip the GPU run** if `v4a-cal4a-u8` already allocates meaningfully more bits to `down` than `gate_up` across deep layers.
+* **Gate:** If under-allocated, run one bounded `down`-weighted P3 allocation (`<12.0 GiB`) -> full 40-layer GPTQ + `eval6` + `tests/eval6/ci.py` against `0.061921` (`|Δ| >= 0.005`, 95% CI excludes 0). Prune the candidate qdir immediately if rejected.
+* **Approval Criteria (APPROVE):**
+  * Pre-screen finds `down` under-allocated, and the rebalanced candidate beats baseline assistant KL beyond the gate (`|Δ| >= 0.005`, paired 95% CI excludes 0, correct direction) at `<12.0 GiB` resident with `pass@1` not regressing.
+* **Rejection Criteria (REJECT):**
+  * Pre-screen early-exits (`down` already >= `gate_up` across deep layers), or the candidate fails the `eval6` gate, or `pass@1` regresses. Record rollback to baseline.
+
 ---
 
 ## Stage 2 — Coupled Calibration & Codebook/Scale Recovery
@@ -198,6 +212,7 @@ artifacts/bcq-roadmap/<run_id>/
   * `PLAN.md`, `OUTPUT.md`, `DECISION.md`
   * `rft_training_log.json` (loss curve, codebook utilization/entropy, peak memory)
   * `ab_step2_2_eval.json` (held-out PPL, `eval6` KL, `pass@1`, repetition rate)
+* **GSQ-Style Joint Grid & Scale Recovery (inside RFT + BARQ):** Extend `cmd_polish` recovery beyond scale-only / norm tuning to test GSQ-style joint grid-assignment + `u8` scale optimization (Gumbel-Softmax / STE relaxation over the existing `pv2`/`pv25`/`pv3`/`nf4b` codebooks, keeping trunk/attention/shared-expert precision intact). Target: capture the gradient-recovery gap demonstrated by `GSQ-RCO` while staying inside the zero-shader BCQ v3.0 format (`<12.0 GiB` resident on BC-250).
 * **Approval Criteria (APPROVE):**
   * Held-out perplexity, `eval6` KL, and `pass@1` all improve over Stage 1 without codebook collapse or memory violation.
 * **Rejection Criteria (REJECT):**
