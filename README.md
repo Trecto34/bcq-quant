@@ -2,7 +2,7 @@
 
 ![BCQ: the BC-250-native weight format](docs/banner.svg)
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![Runtime: PreonStar](https://img.shields.io/badge/runtime-PreonStar-orange.svg)](https://github.com/Trecto34/PreonStar)
 [![Models: Hugging Face](https://img.shields.io/badge/models-Hugging%20Face-yellow.svg)](https://huggingface.co/Trecto)
 [![Format: BCQ v3](https://img.shields.io/badge/format-BCQ%20v3-green.svg)](RESULTS.md)
@@ -283,4 +283,14 @@ base checkpoint. The published packs and their cards are under
 
 ## License
 
-MIT, same as PreonStar. See [LICENSE](LICENSE).
+BCQ is licensed under the [GNU AGPL v3.0](LICENSE) (`AGPL-3.0-only`) with one
+additional term (section 7(b)): a fork, modified version or product that
+contains BCQ must show "BCQ quant format and quantizer by Trecto" with a link
+at the top of its README. [NOTICE](NOTICE) has the exact text.
+
+If you publish a model quantized with BCQ, please credit it near the top of the
+model card: "Quantized with BCQ by Trecto" with a link to this repository.
+
+Releases up to the license change were published under MIT and remain
+available under it. To use BCQ under other terms, [open an
+issue](https://github.com/Trecto34/bcq-quant/issues) to contact Trecto.

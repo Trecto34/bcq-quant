@@ -261,4 +261,10 @@ wrong, attach the receipt and the command that produced it.
 
 ## License
 
-Contributions are under the MIT license, same as the repo. See `LICENSE`.
+BCQ is released under the GNU AGPL v3.0 only, with the attribution term in
+`NOTICE` (see `LICENSE`). By submitting a pull request you agree that:
+
+- your contribution is licensed under the same terms,
+- you have the right to submit it, and
+- the maintainer (Trecto) may also license it under other terms, for example
+  when granting a project permission to use BCQ outside the AGPL.

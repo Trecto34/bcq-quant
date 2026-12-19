@@ -1,0 +1,36 @@
+BCQ (bcq-quant)
+Copyright (C) 2026 Adan De Oliveira Ferreira (Trecto)
+
+BCQ is free software: you can redistribute it and/or modify it under the terms
+of the GNU Affero General Public License, version 3 only, as published by the
+Free Software Foundation (see LICENSE), with the additional terms below.
+
+Releases up to and including commit f3b6f9c were published under the MIT
+license and remain available under it.
+
+To use BCQ under other terms, contact Trecto:
+https://github.com/Trecto34/bcq-quant/issues
+
+
+ADDITIONAL TERMS (GNU AGPL v3, section 7(b))
+
+If you convey this work or a work based on it, in source or object form (for
+example a fork, a modified version, or a product or package that contains it),
+you must:
+
+1. Keep this NOTICE file and all copyright notices in the source files.
+
+2. Show the following attribution prominently at the top of the main README of
+   the conveyed work (or of its main page or description, if it has no
+   README), before any content other than its title, logo and badges:
+
+     BCQ quant format and quantizer by Trecto (Adan De Oliveira Ferreira):
+     https://github.com/Trecto34/bcq-quant
+
+
+MODELS MADE WITH BCQ
+
+If you publish a model quantized with BCQ, please put this line near the top
+of its model card:
+
+     Quantized with BCQ by Trecto: https://github.com/Trecto34/bcq-quant
