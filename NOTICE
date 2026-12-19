@@ -20,9 +20,11 @@ you must:
 
 1. Keep this NOTICE file and all copyright notices in the source files.
 
-2. Show the following attribution prominently at the top of the main README of
-   the conveyed work (or of its main page or description, if it has no
-   README), before any content other than its title, logo and badges:
+2. Show the following attribution, with its link, in the main README of the
+   conveyed work (or in its main page or description, if it has no README).
+   It must be visible and easy to find, so that readers can reach the
+   original project, for example near the top or in a clearly titled
+   credits or acknowledgements section:
 
      BCQ quant format and quantizer by Trecto (Adan de Oliveira):
      https://github.com/Trecto34/bcq-quant
@@ -32,7 +34,7 @@ you must:
 
 MODELS MADE WITH BCQ
 
-If you publish a model quantized with BCQ, please put this line near the top
+If you publish a model quantized with BCQ, please put this line in a visible place
 of its model card:
 
      Quantized with BCQ by Trecto (Adan de Oliveira):
