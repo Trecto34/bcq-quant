@@ -285,11 +285,13 @@ base checkpoint. The published packs and their cards are under
 
 BCQ is licensed under the [GNU AGPL v3.0](LICENSE) (`AGPL-3.0-only`) with one
 additional term (section 7(b)): a fork, modified version or product that
-contains BCQ must show "BCQ quant format and quantizer by Trecto" with a link
-at the top of its README. [NOTICE](NOTICE) has the exact text.
+contains BCQ must show "BCQ quant format and quantizer by Trecto" (or "by Adan
+de Oliveira", or both names) with a link at the top of its README.
+[NOTICE](NOTICE) has the exact text.
 
 If you publish a model quantized with BCQ, please credit it near the top of the
-model card: "Quantized with BCQ by Trecto" with a link to this repository.
+model card: "Quantized with BCQ by Trecto" (or "by Adan de Oliveira") with a
+link to this repository.
 
 Releases up to the license change were published under MIT and remain
 available under it. To use BCQ under other terms, [open an

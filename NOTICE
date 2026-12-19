@@ -24,8 +24,10 @@ you must:
    the conveyed work (or of its main page or description, if it has no
    README), before any content other than its title, logo and badges:
 
-     BCQ quant format and quantizer by Trecto (Adan De Oliveira Ferreira):
+     BCQ quant format and quantizer by Trecto (Adan de Oliveira):
      https://github.com/Trecto34/bcq-quant
+
+   The author may be named "Trecto", "Adan de Oliveira", or both, as above.
 
 
 MODELS MADE WITH BCQ
@@ -33,4 +35,7 @@ MODELS MADE WITH BCQ
 If you publish a model quantized with BCQ, please put this line near the top
 of its model card:
 
-     Quantized with BCQ by Trecto: https://github.com/Trecto34/bcq-quant
+     Quantized with BCQ by Trecto (Adan de Oliveira):
+     https://github.com/Trecto34/bcq-quant
+
+Either name, or both, is fine.
