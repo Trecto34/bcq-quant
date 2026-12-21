@@ -4,9 +4,9 @@
 Container layout (<out>/):
   bcq.json                      version, model config, codebooks, tensor metadata, expert perms
   trunk.safetensors             all non-expert packed U8 blobs + unquantized F32/F16/I64 tensors
-  experts_00..NN.safetensors    per layer: contiguous 64B-aligned U8 expert blob + expert_table U32[E, 8]
+  experts/experts_00..NN.safetensors  per layer: contiguous 64B-aligned U8 expert blob + expert_table U32[E, 8]
   head.safetensors              packed lm_head + BF16 embed_tokens (host mmap)
-  ple_ngram.bin                 (optional, --pack-ple q4|q8) host-mmap'd quantized PLE n-gram table
+  ple/ple_ngram.bin                   (optional, --pack-ple q4|q8) host-mmap'd quantized PLE n-gram table
   config.json, tokenizer*.json, chat_template.jinja
 
 Bit-packing matches tests/bcq_bench/bcq_gemv.comp LAYOUT=1 (XCOAL) with packed f16 scales:
@@ -517,7 +517,8 @@ def main():
             dn_lpr = lpr_d
 
         layer_blob_u8 = np.concatenate(blobs).view(np.uint8)
-        efn = f'experts_{L:02d}.safetensors'
+        efn = f'experts/experts_{L:02d}.safetensors'
+        os.makedirs(f'{a.out}/experts', exist_ok=True)
         save_st_numpy({'blob': layer_blob_u8, 'expert_table': etable}, f'{a.out}/{efn}')
         bytes_experts += layer_blob_u8.nbytes + etable.nbytes
         gu_sk = ensure_signs(exp_seed['gate_up'], tcfg['hidden_size']) if exp_rot['gate_up'] else None
@@ -568,8 +569,10 @@ def main():
     # ---- Optional PLE n-gram table ----
     ple_info = None
     if a.pack_ple != 'skip':
-        ple_info = pack_ple_ngram(reader, f'{a.out}/ple_ngram.bin', a.pack_ple)
-        log(f'P6 ple_ngram.bin ({a.pack_ple}): {ple_info["size_bytes"] / 2**30:.2f} GiB')
+        os.makedirs(f'{a.out}/ple', exist_ok=True)
+        ple_info = pack_ple_ngram(reader, f'{a.out}/ple/ple_ngram.bin', a.pack_ple)
+        ple_info['file'] = f'ple/{os.path.basename(ple_info["file"])}'
+        log(f'P6 ple/ple_ngram.bin ({a.pack_ple}): {ple_info["size_bytes"] / 2**30:.2f} GiB')
     elif a.ple_manifest:
         with open(a.ple_manifest) as _f:
             ple_info = json.load(_f).get('ple_ngram')
