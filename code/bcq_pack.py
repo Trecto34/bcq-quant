@@ -7,7 +7,7 @@ Container layout (<out>/):
   experts/experts_00..NN.safetensors  per layer: contiguous 64B-aligned U8 expert blob + expert_table U32[E, 8]
   head.safetensors              packed lm_head + BF16 embed_tokens (host mmap)
   ple/ple_ngram.bin                   (optional, --pack-ple q4|q8) host-mmap'd quantized PLE n-gram table
-  config.json, tokenizer*.json, chat_template.jinja
+  config.json, tokenizer*.json, chat_template.jinja (optional; recorded in bcq.json when shipped)
 
 Bit-packing matches tests/bcq_bench/bcq_gemv.comp LAYOUT=1 (XCOAL) with packed f16 scales:
   codec_id: pv2=2 (2.125 bpw), pv25=3 (2.625), pv3=4 (3.125), nf4b=6 (4.125), q6r=7 (6.125), q8r=8 (8.125).
@@ -329,6 +329,12 @@ def main():
     ap.add_argument('--expert-scales', choices=('fp16', 'u8'), default='fp16',
                     help='MoE expert group scales: fp16 (existing packs) or u8 (1B/group + f16 row super-scale, '
                          'V5-2A; experts only, trunk stays fp16)')
+    ap.add_argument('--chat-template', default='auto',
+                    help='Chat template to ship as chat_template.jinja: "auto" (copy <src>/chat_template.jinja '
+                         'or extract tokenizer_config.json chat_template if present), a .jinja file path, '
+                         'or "none"/"off"/"skip" to omit (default: auto)')
+    ap.add_argument('--no-chat-template', action='store_true',
+                    help='Do not ship a chat_template.jinja in the BCQ container (alias for --chat-template none)')
     ap.add_argument('--layers', type=int, default=None, help='Pack only first N layers (for quick smoke tests)')
     a = ap.parse_args()
 
@@ -585,10 +591,48 @@ def main():
             log(f'P6 WARNING: ple_ngram entry copied but {target} is missing - symlink it before install')
 
     # ---- Copy tokenizer & config files ----
-    for fn in ('config.json', 'tokenizer.json', 'tokenizer_config.json', 'chat_template.jinja', 'generation_config.json'):
+    for fn in ('config.json', 'tokenizer.json', 'tokenizer_config.json', 'generation_config.json'):
         sp = f'{a.src}/{fn}'
         if os.path.exists(sp):
             shutil.copy2(sp, f'{a.out}/{fn}')
+
+    # ---- Optional chat_template.jinja ----
+    chat_template_rel = None
+    tpl_mode = 'none' if a.no_chat_template else (a.chat_template or 'auto')
+    tpl_dst = f'{a.out}/chat_template.jinja'
+    if tpl_mode.lower() in ('none', 'off', 'skip', 'false', '0'):
+        if os.path.exists(tpl_dst):
+            os.remove(tpl_dst)
+        log('P6 chat_template.jinja: omitted (disabled)')
+    elif tpl_mode.lower() == 'auto':
+        src_tpl = f'{a.src}/chat_template.jinja'
+        if os.path.exists(src_tpl) and os.path.getsize(src_tpl) > 0:
+            shutil.copy2(src_tpl, tpl_dst)
+            chat_template_rel = 'chat_template.jinja'
+            log(f'P6 chat_template.jinja: shipped from {src_tpl} ({os.path.getsize(tpl_dst)} bytes)')
+        else:
+            tc_path = f'{a.src}/tokenizer_config.json'
+            extracted = None
+            if os.path.exists(tc_path):
+                try:
+                    tc_val = json.load(open(tc_path)).get('chat_template')
+                    if isinstance(tc_val, str) and tc_val.strip():
+                        extracted = tc_val
+                except Exception:
+                    extracted = None
+            if extracted is not None:
+                with open(tpl_dst, 'w', encoding='utf-8') as _tf:
+                    _tf.write(extracted)
+                chat_template_rel = 'chat_template.jinja'
+                log(f'P6 chat_template.jinja: extracted from tokenizer_config.json ({os.path.getsize(tpl_dst)} bytes)')
+            else:
+                log('P6 chat_template.jinja: none (optional)')
+    else:
+        if not os.path.isfile(tpl_mode) or os.path.getsize(tpl_mode) == 0:
+            raise SystemExit(f'--chat-template: missing or empty file: {tpl_mode}')
+        shutil.copy2(tpl_mode, tpl_dst)
+        chat_template_rel = 'chat_template.jinja'
+        log(f'P6 chat_template.jinja: shipped from {tpl_mode} ({os.path.getsize(tpl_dst)} bytes)')
 
     # ---- Write bcq.json ----
     res_bytes = bytes_trunk + bytes_experts + len(h_blob_u8)
@@ -610,6 +654,7 @@ def main():
             'embed_tokens_host': int(emb_u16.nbytes),
         },
         'ple_ngram': ple_info,
+        'chat_template': chat_template_rel,
         'expert_scales': a.expert_scales,
         'tensors': tensor_meta,
         'layers': layers_meta,

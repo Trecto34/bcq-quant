@@ -1219,6 +1219,48 @@ def cmd_pack(args):
 
     save_st_numpy(head_tensors, os.path.join(args.out, 'head.safetensors'))
 
+    for fn in ('config.json', 'generation_config.json', 'tokenizer.json', 'tokenizer_config.json'):
+        sp = os.path.join(args.src, fn)
+        if os.path.isfile(sp):
+            shutil.copy2(sp, os.path.join(args.out, fn))
+
+    chat_template_rel = None
+    tpl_mode = 'none' if args.no_chat_template else (args.chat_template or 'auto')
+    tpl_dst = os.path.join(args.out, 'chat_template.jinja')
+    if tpl_mode.lower() in ('none', 'off', 'skip', 'false', '0'):
+        if os.path.exists(tpl_dst):
+            os.remove(tpl_dst)
+        log('P6 chat_template.jinja: omitted (disabled)')
+    elif tpl_mode.lower() == 'auto':
+        src_tpl = os.path.join(args.src, 'chat_template.jinja')
+        if os.path.isfile(src_tpl) and os.path.getsize(src_tpl) > 0:
+            shutil.copy2(src_tpl, tpl_dst)
+            chat_template_rel = 'chat_template.jinja'
+            log(f'P6 chat_template.jinja: shipped from {src_tpl} ({os.path.getsize(tpl_dst)} bytes)')
+        else:
+            tc_path = os.path.join(args.src, 'tokenizer_config.json')
+            extracted = None
+            if os.path.isfile(tc_path):
+                try:
+                    tc_val = json.load(open(tc_path)).get('chat_template')
+                    if isinstance(tc_val, str) and tc_val.strip():
+                        extracted = tc_val
+                except Exception:
+                    extracted = None
+            if extracted is not None:
+                with open(tpl_dst, 'w', encoding='utf-8') as _tf:
+                    _tf.write(extracted)
+                chat_template_rel = 'chat_template.jinja'
+                log(f'P6 chat_template.jinja: extracted from tokenizer_config.json ({os.path.getsize(tpl_dst)} bytes)')
+            else:
+                log('P6 chat_template.jinja: none (optional)')
+    else:
+        if not os.path.isfile(tpl_mode) or os.path.getsize(tpl_mode) == 0:
+            raise SystemExit(f'--chat-template: missing or empty file: {tpl_mode}')
+        shutil.copy2(tpl_mode, tpl_dst)
+        chat_template_rel = 'chat_template.jinja'
+        log(f'P6 chat_template.jinja: shipped from {tpl_mode} ({os.path.getsize(tpl_dst)} bytes)')
+
     manifest = {
         'format_version': 1,
         'arch': 'inkling2_loop',
@@ -1226,6 +1268,7 @@ def cmd_pack(args):
         'scale_group_size': 128,
         'rot_block_size': 32,
         'n_layers': n_layers,
+        'chat_template': chat_template_rel,
         'codebooks': {
             'nf4': cb_nf4,
             'cb_gate_up_pv2': cb_pv2, 'cb_gate_up_pv25': cb_pv25, 'cb_gate_up_pv3': cb_pv3,
@@ -1237,11 +1280,6 @@ def cmd_pack(args):
     if hb_meta is not None:
         manifest['head_bucket'] = hb_meta
     json.dump(manifest, open(os.path.join(args.out, 'bcq.json'), 'w'), indent=2)
-
-    for fn in ('config.json', 'generation_config.json', 'tokenizer.json', 'tokenizer_config.json', 'chat_template.jinja'):
-        sp = os.path.join(args.src, fn)
-        if os.path.isfile(sp):
-            shutil.copy2(sp, os.path.join(args.out, fn))
 
     if args.harmonic_dir and os.path.isdir(args.harmonic_dir):
         for fn in ('inkling2_harmonic_adapter.safetensors', 'inkling2_harmonic_adapter.json'):
@@ -1297,6 +1335,10 @@ def main():
     p_p.add_argument('--dense-codec', default='q6r', choices=('q6r', 'q8r'))
     p_p.add_argument('--head-hot', type=int, default=65536)
     p_p.add_argument('--harmonic-dir', default='')
+    p_p.add_argument('--chat-template', default='auto',
+                     help='Chat template to ship as chat_template.jinja: "auto", a .jinja path, or "none" (default: auto)')
+    p_p.add_argument('--no-chat-template', action='store_true',
+                     help='Do not ship chat_template.jinja (alias for --chat-template none)')
 
     args = ap.parse_args()
     {'corpus': cmd_corpus, 'stats': cmd_stats, 'alloc': cmd_alloc, 'gptq': cmd_gptq, 'pack': cmd_pack}[args.cmd](args)
