@@ -1133,6 +1133,35 @@ def cmd_alloc(a):
 # P4 gptq
 # ======================================================================================
 
+def build_sink_weights(ids, special_ids=(), sink_pos=1, sink_weight=0.0):
+    """Per-token Hessian weight [B, T] for SinkTokenPolicy (--exclude-sinks).
+
+    Marks positions `t < sink_pos` and any token id in `special_ids` (BOS/EOS document
+    boundaries) with `sink_weight` (0.0 = exclude completely, 0<w<1 = down-weight).
+    """
+    B, T = ids.shape
+    is_sink = torch.zeros((B, T), dtype=torch.bool, device=ids.device)
+    if sink_pos > 0:
+        is_sink[:, :min(sink_pos, T)] = True
+    for tid in special_ids:
+        if tid is not None:
+            is_sink |= (ids == int(tid))
+    w = torch.ones((B, T), dtype=torch.float32, device=ids.device)
+    w[is_sink] = float(sink_weight)
+    return w
+
+
+def _cfg_sink_ids(cfg):
+    ids = []
+    for attr in ('bos_token_id', 'eos_token_id'):
+        v = getattr(cfg, attr, None)
+        if isinstance(v, (list, tuple)):
+            ids.extend(int(x) for x in v if x is not None)
+        elif v is not None:
+            ids.append(int(v))
+    return tuple(sorted(set(ids)))
+
+
 def cmd_gptq(a):
     corp = torch.load(f'{a.work}/corpus.pt')
     ref = torch.load(f'{a.work}/ref_top64.pt')
@@ -1157,6 +1186,17 @@ def cmd_gptq(a):
     chol_dev = getattr(a, 'cholesky_fp64_device', 'cpu')
     if chol_fp64:
         log(f'P4 {tag}: exact FP64 Cholesky enabled (device={chol_dev})')
+    excl_sinks = getattr(a, 'exclude_sinks', False)
+    sink_pos = int(getattr(a, 'sink_pos', 1))
+    sink_weight = float(getattr(a, 'sink_weight', 0.0))
+    sink_w_all = None
+    if excl_sinks:
+        assert 0.0 <= sink_weight < 1.0, f'--sink-weight must be in [0, 1), got {sink_weight}'
+        sids = _cfg_sink_ids(lm.cfg)
+        sink_w_all = build_sink_weights(ids['calib'], sids, sink_pos=sink_pos, sink_weight=sink_weight)
+        n_sink = int((sink_w_all < 1.0).sum().item())
+        log(f'P4 {tag}: SinkTokenPolicy enabled (pos<{sink_pos}, ids={sids}, w={sink_weight}, '
+            f'sinks={n_sink}/{sink_w_all.numel()} = {100.0 * n_sink / max(sink_w_all.numel(), 1):.3f}%)')
     bg = Bg()
     nxt = bg.load(lambda: lm.save_layer_cpu(lo)) if lo < hi else None
     for L in range(lo, hi):
@@ -1183,10 +1223,21 @@ def cmd_gptq(a):
         # ---- single forward pass to collect trunk Hessians and expert inputs (8x fewer GDN/attn/PLE passes) ----
         trunk = {n: recipe_of(n, recipe) for n in tens if recipe_of(n, recipe)[0] in ('nf4b', 'q6r') and tens[n][2].dim() == 2}
         Hs = {}
+        cur_sw = [None]
+
+        def pre_sink(b, n):
+            if sink_w_all is not None:
+                cur_sw[0] = sink_w_all[b:b + n].reshape(-1)
 
         def lcb(name, x):
             if name in trunk:
                 x = x.reshape(-1, x.shape[-1]).float()
+                sw = cur_sw[0]
+                if sw is not None and sw.shape[0] == x.shape[0]:
+                    if sink_weight == 0.0:
+                        x = x[sw.to(x.device) > 0]
+                    else:
+                        x = x * sw.to(x.device).sqrt()[:, None]
                 Hs[name] = Hs.get(name, 0) + x.T @ x
 
         ex = layer.mlp.experts
@@ -1200,7 +1251,7 @@ def cmd_gptq(a):
         ex.forward = cap_fwd
         un2 = linear_hooks(layer, lcb, lambda n: n in trunk)
         with torch.no_grad():
-            advance(lm, layer, S, 'calib', ids['calib'], a.bs, keep=False)
+            advance(lm, layer, S, 'calib', ids['calib'], a.bs, keep=False, pre=pre_sink if sink_w_all is not None else None)
         un2()
         ex.__dict__.pop('forward', None)
         # Dynamic headroom: either keep captured MLP inputs on GPU across all chunks, or pinned host + async HtoD.
@@ -1231,6 +1282,8 @@ def cmd_gptq(a):
                     else:
                         h_gpu = h_buf.to(lm.dev, non_blocking=True)
                         flat = topk_buf.to(lm.dev, dtype=torch.long, non_blocking=True).reshape(-1)
+                    sw_gpu = (sink_w_all[bi * a.bs:(bi + 1) * a.bs].reshape(-1).to(lm.dev)
+                              if sink_w_all is not None else None)
                     h_t = tch[bi].to(lm.dev) if a.gptaq_alpha else None
                     order = torch.argsort(flat, stable=True)
                     counts = torch.bincount(flat, minlength=E).tolist()
@@ -1239,20 +1292,43 @@ def cmd_gptq(a):
                     for e, n_tok in enumerate(counts):
                         if n_tok == 0:
                             continue
-                        cnt[e] += n_tok
-                        if e0 <= e < e1:
-                            tok = tok_all[start:start + n_tok]
+                        tok = tok_all[start:start + n_tok]
+                        if sw_gpu is not None:
+                            tw = sw_gpu[tok]
+                            if sink_weight == 0.0:
+                                keep = tw > 0
+                                tok = tok[keep]
+                                eff_n = int(keep.sum().item())
+                                tw = None
+                            else:
+                                eff_n = float(tw.sum().item())
+                        else:
+                            eff_n = n_tok
+                            tw = None
+                        cnt[e] += eff_n
+                        if e0 <= e < e1 and len(tok) > 0:
                             xf = h_gpu[tok].float()
                             g, u = F.linear(xf, ex.gate_up_proj[e]).chunk(2, dim=-1)
                             af = (ex.act_fn(g) * u).float()
-                            Hgu[e - e0] += xf.T @ xf
-                            Hdn[e - e0] += af.T @ af
+                            if tw is not None:
+                                s_tw = tw.sqrt()[:, None]
+                                xfw = xf * s_tw
+                                afw = af * s_tw
+                                Hgu[e - e0] += xfw.T @ xfw
+                                Hdn[e - e0] += afw.T @ afw
+                            else:
+                                Hgu[e - e0] += xf.T @ xf
+                                Hdn[e - e0] += af.T @ af
                             if a.gptaq_alpha:  # same expert, same tokens: only the drift differs
                                 xt = h_t[tok].float()
                                 g, u = F.linear(xt, ex.gate_up_proj[e]).chunk(2, dim=-1)
                                 at = (ex.act_fn(g) * u).float()
-                                dHgu[e - e0] += (xt - xf).T @ xf
-                                dHdn[e - e0] += (at - af).T @ af
+                                if tw is not None:
+                                    dHgu[e - e0] += ((xt - xf) * tw[:, None]).T @ xf
+                                    dHdn[e - e0] += ((at - af) * tw[:, None]).T @ af
+                                else:
+                                    dHgu[e - e0] += (xt - xf).T @ xf
+                                    dHdn[e - e0] += (at - af).T @ af
                         start += n_tok
                     del h_gpu
             # Cold-expert prior:
@@ -2218,6 +2294,12 @@ def main():
                    help='Upgrade #1: run GPTQ Cholesky inversion in exact FP64 (single-pass reverse Cholesky + triangular solve)')
     s.add_argument('--cholesky-fp64-device', choices=('cpu', 'gpu'), default='cpu',
                    help='Upgrade #1: device for exact FP64 Cholesky when --cholesky-fp64 is set (default cpu: RTX 3080 has 1/64 FP64)')
+    s.add_argument('--exclude-sinks', action='store_true',
+                   help='SinkTokenPolicy: exclude/down-weight pos<--sink-pos and BOS/EOS sink rows from GPTQ Hessians')
+    s.add_argument('--sink-pos', type=int, default=1,
+                   help='SinkTokenPolicy: number of leading sequence positions treated as attention sinks (default 1)')
+    s.add_argument('--sink-weight', type=float, default=0.0,
+                   help='SinkTokenPolicy: Hessian weight for sink rows in [0, 1) (default 0.0 = exclude completely)')
     s.add_argument('--layers', default=None, help='A:B layer range (smoke test); default all layers')
     s.add_argument('--skip-eval', action='store_true', help='skip q8_head + final_eval at the end (tuning runs)')
     s = sp.add_parser('polish')

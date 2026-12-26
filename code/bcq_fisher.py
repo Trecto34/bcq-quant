@@ -90,14 +90,19 @@ def compute_expert_fisher_scores(
     """
     g2d = g2.double()
     ex2d = ex2.double()
-    Wd = W.detach().double()
+    W_det = W.detach()
     cnt_d = cnt.double()
     cnt_safe = cnt_d.clamp_min(1.0)
     w2_d = w2_sum.double()
     denom_tok = max(int(n_tok), 1)
 
-    # row_e[e, r] = sum_k W[e, r, k]^2 * E[x_k^2 | e]
-    row_e = torch.einsum('ek,erk->er', ex2d, Wd.pow(2))
+    # row_e[e, r] = sum_k W[e, r, k]^2 * E[x_k^2 | e], chunked over experts to avoid multi-GiB FP64 temps
+    E, R = W_det.shape[0], W_det.shape[1]
+    row_e = torch.empty((E, R), device=g2d.device, dtype=torch.float64)
+    for e0 in range(0, E, 16):
+        e1 = min(E, e0 + 16)
+        wc = W_det[e0:e1].to(device=g2d.device, dtype=torch.float64)
+        row_e[e0:e1] = torch.einsum('ek,erk->er', ex2d[e0:e1], wc * wc)
     row_imp = row_e.sum(dim=-1)
 
     # Total exact diagonal Fisher score: contains routing count n_e and squared routing weight w^2.
@@ -278,6 +283,7 @@ def _head_ce_grad(
     valid_mask: torch.Tensor | None = None,
     loss_mode: str = 'ce',
     ref_top64: dict[str, torch.Tensor] | None = None,
+    compute_dtype: torch.dtype | None = None,
 ) -> tuple[list[torch.Tensor], float, int]:
     """Compute exact dL/dh_final via token-chunked head cross-entropy (or top-64 KL).
 
@@ -291,8 +297,9 @@ def _head_ce_grad(
 
     for b0 in range(0, n_seq, bs):
         b1 = min(n_seq, b0 + bs)
-        h_b = torch.cat(h_final_rows[b0:b1], dim=0).to(dev)
-        h_b_orig_dtype = h_b.dtype
+        h_raw = torch.cat(h_final_rows[b0:b1], dim=0)
+        h_b_orig_dtype = h_raw.dtype
+        h_b = h_raw.to(dev, dtype=compute_dtype or h_b_orig_dtype)
         # Track grad only on h_b (not mixer/head weights).
         h_in = h_b.detach().requires_grad_(True)
         labels = ids[b0:b1, 1:].to(dev).long()
@@ -422,10 +429,13 @@ def collect_fisher_hout(
     """
     n_seq, seq_len = ids.shape
     embed_rows: list[torch.Tensor] = []
+    compute_dtype: torch.dtype | None = None
     with torch.no_grad():
         for b0 in range(0, n_seq, bs):
             b1 = min(n_seq, b0 + bs)
             h0 = embed_fn(ids[b0:b1]).detach().cpu()
+            if compute_dtype is None:
+                compute_dtype = h0.dtype
             if stream_dtype is not None:
                 h0 = h0.to(stream_dtype)
             embed_rows.extend(list(h0.split(1, dim=0)))
@@ -450,7 +460,7 @@ def collect_fisher_hout(
             with torch.no_grad():
                 for b0 in range(0, n_seq, bs):
                     b1 = min(n_seq, b0 + bs)
-                    h_b = torch.cat(h_cur[b0:b1], dim=0).to(dev)
+                    h_b = torch.cat(h_cur[b0:b1], dim=0).to(dev, dtype=compute_dtype)
                     y_b = run_layer_fn(layer, h_b, ids[b0:b1].to(dev))
                     y_cpu = y_b.detach().cpu()
                     if stream_dtype is not None:
@@ -467,6 +477,7 @@ def collect_fisher_hout(
         dh_cur, total_loss, n_tok = _head_ce_grad(
             h_cur, ids, mixer_fn, head_w, dev, bs=bs, tchunk=tchunk,
             valid_mask=valid_mask, loss_mode=loss_mode, ref_top64=ref_top64,
+            compute_dtype=compute_dtype,
         )
         del head_w, h_cur
         release_head_fn()
@@ -498,15 +509,16 @@ def collect_fisher_hout(
             try:
                 for b0 in range(0, n_seq, bs):
                     b1 = min(n_seq, b0 + bs)
-                    h_b = torch.cat(h_in_rows[b0:b1], dim=0).to(dev)
-                    orig_dt = h_b.dtype
+                    h_raw = torch.cat(h_in_rows[b0:b1], dim=0)
+                    orig_dt = h_raw.dtype
+                    h_b = h_raw.to(dev, dtype=compute_dtype or orig_dt)
                     h_req = h_b.detach().requires_grad_(True)
-                    dh_b = torch.cat(dh_cur[b0:b1], dim=0).to(dev, dtype=orig_dt)
+                    dh_b = torch.cat(dh_cur[b0:b1], dim=0).to(dev, dtype=compute_dtype or orig_dt)
                     with torch.enable_grad():
                         y_b = run_layer_fn(layer, h_req, ids[b0:b1].to(dev))
                     (dh_in_b,) = torch.autograd.grad(y_b, (h_req,), grad_outputs=dh_b)
                     dh_prev.extend(list(dh_in_b.detach().to('cpu', orig_dt).split(1, dim=0)))
-                    del h_b, h_req, dh_b, y_b, dh_in_b
+                    del h_raw, h_b, h_req, dh_b, y_b, dh_in_b
             finally:
                 unckpt()
                 unpatch()
