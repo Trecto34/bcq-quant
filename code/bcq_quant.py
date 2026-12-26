@@ -32,6 +32,7 @@ import torch.nn.functional as F
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bcq_codecs as C  # noqa: E402
+import bcq_personalize as P  # noqa: E402
 
 PFX = 'model.language_model.'
 # P0.3 relative weighted error per codec (rotated gate_up / unrotated down), used by alloc
@@ -680,7 +681,8 @@ def gptaq_shift(W, H, Htq, damp, alpha, max_ratio=0.25, damp_floor=0.1):
 
 
 def quant_tensor(W3, codec, rotate, L, H=None, cb=None, damp=0.08,
-                  Htq=None, alpha=0.0, qronos_retract_on=False, qronos_alpha=1.0):
+                  Htq=None, alpha=0.0, qronos_retract_on=False, qronos_alpha=1.0,
+                  cholesky_fp64=False, cholesky_fp64_device='cpu'):
     """W3 [E,R,K] (bf16, on GPU) -> (dequantized bf16 [E,R,K] in the original basis, packed dict).
     qronos_retract_on enables Step 1.1 spherical norm retraction on the dequantized rows against
     the original (or GPTAQ-shifted) target; the packed codec/format is unchanged."""
@@ -709,7 +711,9 @@ def quant_tensor(W3, codec, rotate, L, H=None, cb=None, damp=0.08,
                     Hq = C.rot_hessian(Hq, s)
                 W = gptaq_shift(W, Hb, Hq, db, alpha)
                 assert torch.isfinite(W).all(), f'GPTAQ produced a non-finite weight at layer {L}'
-            Q, codes, sc = C.gptq(W, Hb, codec, grp, cb, damp=db)
+            Q, codes, sc = C.gptq(W, Hb, codec, grp, cb, damp=db,
+                                  cholesky_fp64=cholesky_fp64,
+                                  cholesky_fp64_device=cholesky_fp64_device)
         Q_out = C.unrot(Q, s) if rotate else Q
         if qronos_retract_on:
             st = norm_stats(W, Q_out)
@@ -791,61 +795,18 @@ def cmd_sense(a):
 # P3 alloc
 # ======================================================================================
 
-def cmd_alloc(a):
-    st_files = sorted(f for f in os.listdir(f'{a.work}/stats') if f.endswith('.pt'))
-    st = [torch.load(f'{a.work}/stats/{f}', map_location='cpu') for f in st_files]
-    n_layers = len(st)
-    E = len(st[0]['mass'])
-    # Projection KLD weights from P2 sense.json (normalizes out cross-layer norm drift & gu/dn unit mismatch)
-    proj_kld = {'gate_up': 0.3345, 'down': 0.2680}
-    sense_path = f'{a.work}/sense.json'
-    if os.path.exists(sense_path):
-        sd = json.load(open(sense_path))
-        if 'experts_gate_up' in sd and 'experts_down' in sd:
-            proj_kld = {'gate_up': float(sd['experts_gate_up']['kld']),
-                        'down': float(sd['experts_down']['kld'])}
-    items = []  # (layer, expert, proj, kld_share, n_weights)
-    casa_mult_all = []
-    for L, s in enumerate(st):
-        mass = s['mass'].double()
-        if a.lam is not None:
-            # domain-max routing: an expert one domain leans on is not starved by pooled counts
-            pd = s['mass_d'].double()
-            pd = pd / pd.sum(1, keepdim=True).clamp_min(1e-30)  # p_{e,d}: routing share within domain d
-            pd = pd[pd.sum(1) > 0]  # domains absent from the corpus do not vote
-            mass = (a.lam * pd.mean(0) + (1 - a.lam) * pd.amax(0)).pow(a.alpha)
-        cnt = s['cnt'].double().clamp_min(1)[:, None]
-        # CASA-inspired Kronecker-factored activation-aware sensitivity:
-        # use the measured input/output activation second moments as diagonal Hessian factors.
-        # A scalar proxy can mis-rank by sqrt(kappa(A) kappa(B)); weighting by that factor makes
-        # experts with outlier input or output factors pay for higher codecs first.
-        xgu = s['xgu'].double() / cnt   # E[x^2] hidden input factor [E,Hd]
-        xdn = s['xdn'].double() / cnt   # E[a^2] down input/intermediate factor [E,I]
-        for proj, key, nw, ain, bout in (('gate_up', 'imp_gu', 1024 * 2048, xgu, xdn),
-                                         ('down', 'imp_dn', 2048 * 512, xdn, xgu)):
-            raw = mass * s[key].double()
-            if getattr(a, 'casa', False):
-                k_in = (ain.amax(1) + 1e-12) / (ain.mean(1) + 1e-12)
-                k_out = (bout.amax(1) + 1e-12) / (bout.mean(1) + 1e-12)
-                mult = (k_in * k_out).sqrt().clamp(min=1.0, max=float(a.casa_max_kappa))
-                raw = raw * mult
-                casa_mult_all.append(mult)
-            denom = float(raw.sum().clamp_min(1e-30))
-            for e in range(E):
-                share = (proj_kld[proj] / n_layers) * (float(raw[e]) / denom)
-                items.append((L, e, proj, share, nw))
-    ladder = a.ladder.split(',')
-    ks = {'gate_up': 2048, 'down': 512}   # per-row input width: expert scales live inside those rows
+def _solve_alloc(items, ladder, ks, scales, bpw, n_layers, E, mixquant_tail, min_layer_bpw, max_low_frac, min_high_frac):
+    """Run greedy knapsack (with optional MIXQUANT tail safeguard) over allocation items."""
+    import heapq
 
     def bits(codec, proj):
-        return C.bits_of(codec, ks[proj], a.scales)
+        return C.bits_of(codec, ks[proj], scales)
 
     total_w = sum(it[4] for it in items)
-    budget = a.bpw * total_w
+    budget = bpw * total_w
     tier = [0] * len(items)
     used = sum(bits(ladder[0], it[2]) * it[4] for it in items)
-    assert used <= budget, f'--bpw {a.bpw} is below the ladder floor {ladder[0]}'
-    import heapq
+    assert used <= budget, f'--bpw {bpw} is below the ladder floor {ladder[0]}'
 
     def gain(k):
         L, e, proj, share, n = items[k]
@@ -872,10 +833,10 @@ def cmd_alloc(a):
             high += int(tier[k] == len(ladder) - 1)
         return b / w, low, high
 
-    safeguards = {'enabled': bool(getattr(a, 'mixquant_tail', False)),
-                  'min_layer_bpw': a.min_layer_bpw, 'max_low_frac': a.max_low_frac,
-                  'min_high_frac': a.min_high_frac}
-    if getattr(a, 'mixquant_tail', False):
+    safeguards = {'enabled': bool(mixquant_tail),
+                  'min_layer_bpw': min_layer_bpw, 'max_low_frac': max_low_frac,
+                  'min_high_frac': min_high_frac}
+    if mixquant_tail:
         # MIXQUANT-style tail regularization: protect every layer from being left at the lowest tiers.
         n_experts_layer = 2 * E
         for L in range(n_layers):
@@ -883,9 +844,9 @@ def cmd_alloc(a):
             heapq.heapify(heap)
             while heap:
                 bpw_l, low, high = layer_metrics(L)
-                ok = (bpw_l >= a.min_layer_bpw and
-                      low <= int(a.max_low_frac * n_experts_layer) and
-                      high >= int(math.ceil(a.min_high_frac * n_experts_layer)))
+                ok = (bpw_l >= min_layer_bpw and
+                      low <= int(max_low_frac * n_experts_layer) and
+                      high >= int(math.ceil(min_high_frac * n_experts_layer)))
                 if ok:
                     break
                 _, k = heapq.heappop(heap)
@@ -898,9 +859,9 @@ def cmd_alloc(a):
                     if tier[k] + 1 < len(ladder):
                         heapq.heappush(heap, (-gain(k), k))
         safeguards['feasible'] = all(
-            (layer_metrics(L)[0] >= a.min_layer_bpw - 1e-9 and
-             layer_metrics(L)[1] <= int(a.max_low_frac * 2 * E) and
-             layer_metrics(L)[2] >= int(math.ceil(a.min_high_frac * 2 * E)))
+            (layer_metrics(L)[0] >= min_layer_bpw - 1e-9 and
+             layer_metrics(L)[1] <= int(max_low_frac * 2 * E) and
+             layer_metrics(L)[2] >= int(math.ceil(min_high_frac * 2 * E)))
             for L in range(n_layers))
     # remaining budget: global greedy
     heap = [(-gain(k), k) for k in range(len(items)) if tier[k] + 1 < len(ladder)]
@@ -916,6 +877,164 @@ def cmd_alloc(a):
         tier[k] += 1
         if tier[k] + 1 < len(ladder):
             heapq.heappush(heap, (-gain(k), k))
+    return tier, used, total_w, layer_items, layer_metrics, safeguards
+
+
+def cmd_alloc(a):
+    st_files = sorted(f for f in os.listdir(f'{a.work}/stats') if f.endswith('.pt'))
+    st = [torch.load(f'{a.work}/stats/{f}', map_location='cpu') for f in st_files]
+    n_layers = len(st)
+    E = len(st[0]['mass'])
+    # Optional live PreonStar --expert-profile personalization (Upgrade #2)
+    profile_paths = P.parse_profile_paths(getattr(a, 'expert_profile', None))
+    profile_bcq_json = getattr(a, 'profile_bcq_json', None)
+    if profile_bcq_json and not profile_paths:
+        raise SystemExit('--profile-bcq-json requires --expert-profile')
+    profile = None
+    sess_mass = None
+    eff_alpha = None
+    profile_alpha = float(getattr(a, 'profile_alpha', 0.5))
+    reserve_floor = float(getattr(a, 'reserve_floor', 0.25))
+    if profile_paths:
+        eff_alpha = P.validate_blend_params(profile_alpha, reserve_floor)
+        profile = P.load_expert_profile(profile_paths, n_layers, E)
+        sess_mass = profile['mass']
+        if profile_bcq_json:
+            perms = P.load_expert_perms(profile_bcq_json, n_layers, E)
+            sess_mass = P.unpermute_profile(sess_mass, perms)
+    # Projection KLD weights from P2 sense.json (normalizes out cross-layer norm drift & gu/dn unit mismatch)
+    proj_kld = {'gate_up': 0.3345, 'down': 0.2680}
+    sense_path = f'{a.work}/sense.json'
+    if os.path.exists(sense_path):
+        sd = json.load(open(sense_path))
+        if 'experts_gate_up' in sd and 'experts_down' in sd:
+            proj_kld = {'gate_up': float(sd['experts_gate_up']['kld']),
+                        'down': float(sd['experts_down']['kld'])}
+    # Optional empirical diagonal H_out Fisher allocation (Upgrade #4)
+    fisher_path = getattr(a, 'fisher_hout', None)
+    fisher_data = None
+    fisher_power = float(getattr(a, 'fisher_power', 1.0))
+    fisher_norm = str(getattr(a, 'fisher_norm', 'p2'))
+    fisher_eb_k0 = float(getattr(a, 'fisher_eb_k0', 0.0))
+    if fisher_path:
+        fisher_data = torch.load(fisher_path, map_location='cpu')
+    Hd = int(st[0]['xgu'].shape[1]) if 'xgu' in st[0] else 2048
+    I = int(st[0]['xdn'].shape[1]) if 'xdn' in st[0] else 512
+    if Hd < C.G or I < C.G:
+        Hd, I = 2048, 512
+    nw_gu, nw_dn = (2 * I) * Hd, Hd * I
+    items = []  # (layer, expert, proj, kld_share, n_weights)
+    base_items = [] if profile is not None else None
+    raw_items = []  # used only when fisher_norm == 'fisher' for global cross-layer/cross-proj normalization
+    base_raw_items = [] if (profile is not None and fisher_data is not None and fisher_norm == 'fisher') else None
+    casa_mult_all = []
+    layers_blended = 0
+    for L, s in enumerate(st):
+        mass_gen = s['mass'].double()
+        if a.lam is not None:
+            # domain-max routing: an expert one domain leans on is not starved by pooled counts
+            pd = s['mass_d'].double()
+            pd = pd / pd.sum(1, keepdim=True).clamp_min(1e-30)  # p_{e,d}: routing share within domain d
+            pd = pd[pd.sum(1) > 0]  # domains absent from the corpus do not vote
+            mass_gen = (a.lam * pd.mean(0) + (1 - a.lam) * pd.amax(0)).pow(a.alpha)
+        if profile is not None:
+            mass, eff_alpha, applied = P.blend_routing_mass(
+                mass_gen, sess_mass[L], profile_alpha=profile_alpha, reserve_floor=reserve_floor
+            )
+            layers_blended += int(applied)
+        else:
+            mass = mass_gen
+        cnt = s['cnt'].double().clamp_min(1)[:, None]
+        # CASA-inspired Kronecker-factored activation-aware sensitivity:
+        # use the measured input/output activation second moments as diagonal Hessian factors.
+        # A scalar proxy can mis-rank by sqrt(kappa(A) kappa(B)); weighting by that factor makes
+        # experts with outlier input or output factors pay for higher codecs first.
+        xgu = s['xgu'].double() / cnt   # E[x^2] hidden input factor [E,Hd]
+        xdn = s['xdn'].double() / cnt   # E[a^2] down input/intermediate factor [E,I]
+        fl = fisher_data['layers'][L] if fisher_data is not None else None
+        for proj, key, nw, ain, bout in (('gate_up', 'imp_gu', nw_gu, xgu, xdn),
+                                         ('down', 'imp_dn', nw_dn, xdn, xgu)):
+            mult = None
+            raw_b = None
+            if fl is not None:
+                f_suf = 'gu' if proj == 'gate_up' else 'dn'
+                f_cnt = fl['cnt'].double()
+                if a.lam is not None or profile is not None:
+                    # Domain-max or personalized routing replaces raw routing frequency with `mass`, so use the
+                    # cnt-free AND routing-weight-free conditional sensitivity (no double-counting).
+                    sens = fl[f'sens_{f_suf}_unw'].double().clamp_min(0.0)
+                    if fisher_eb_k0 > 0.0:
+                        active = f_cnt > 0.0
+                        if active.any():
+                            mu = sens[active].mean()
+                            sens = (f_cnt * sens + fisher_eb_k0 * mu) / (f_cnt + fisher_eb_k0).clamp_min(1e-30)
+                    sp = sens.pow(fisher_power)
+                    raw = mass * sp
+                    if base_items is not None:
+                        raw_b = mass_gen * sp
+                else:
+                    # Pooled mode: F_tot already embeds routing count (cnt) and squared routing
+                    # weights (w^2) from exact empirical Fisher sum_{t in e} (dL/dy)^2 * row_e.
+                    # Do NOT multiply by `mass` (would double/triple-count routing).
+                    if fisher_eb_k0 > 0.0:
+                        f_cond = fl[f'F_{f_suf}_cond'].double().clamp_min(0.0)
+                        active = f_cnt > 0.0
+                        if active.any():
+                            mu = f_cond[active].mean()
+                            f_cond = (f_cnt * f_cond + fisher_eb_k0 * mu) / (f_cnt + fisher_eb_k0).clamp_min(1e-30)
+                        n_tok_f = float(max(fisher_data.get('meta', {}).get('n_tok', 1), 1))
+                        f_tot = (f_cond * f_cnt) / n_tok_f
+                    else:
+                        f_tot = fl[f'F_{f_suf}'].double().clamp_min(0.0)
+                    raw = f_tot.pow(fisher_power)
+            else:
+                imp = s[key].double()
+                raw = mass * imp
+                if getattr(a, 'casa', False):
+                    k_in = (ain.amax(1) + 1e-12) / (ain.mean(1) + 1e-12)
+                    k_out = (bout.amax(1) + 1e-12) / (bout.mean(1) + 1e-12)
+                    mult = (k_in * k_out).sqrt().clamp(min=1.0, max=float(a.casa_max_kappa))
+                    raw = raw * mult
+                    casa_mult_all.append(mult)
+                if base_items is not None:
+                    raw_b = mass_gen * imp
+                    if mult is not None:
+                        raw_b = raw_b * mult
+            if fl is not None and fisher_norm == 'fisher':
+                for e in range(E):
+                    raw_items.append((L, e, proj, float(raw[e]), nw))
+                if base_raw_items is not None and raw_b is not None:
+                    for e in range(E):
+                        base_raw_items.append((L, e, proj, float(raw_b[e]), nw))
+            else:
+                denom = float(raw.sum().clamp_min(1e-30))
+                for e in range(E):
+                    share = (proj_kld[proj] / n_layers) * (float(raw[e]) / denom)
+                    items.append((L, e, proj, share, nw))
+                if base_items is not None and raw_b is not None:
+                    denom_b = float(raw_b.sum().clamp_min(1e-30))
+                    for e in range(E):
+                        share_b = (proj_kld[proj] / n_layers) * (float(raw_b[e]) / denom_b)
+                        base_items.append((L, e, proj, share_b, nw))
+    if fisher_data is not None and fisher_norm == 'fisher':
+        tot_raw = max(sum(r[3] for r in raw_items), 1e-30)
+        tot_kld = sum(proj_kld.values())
+        for L, e, proj, rv, nw in raw_items:
+            items.append((L, e, proj, tot_kld * (rv / tot_raw), nw))
+        if base_raw_items is not None:
+            tot_raw_b = max(sum(r[3] for r in base_raw_items), 1e-30)
+            for L, e, proj, rv, nw in base_raw_items:
+                base_items.append((L, e, proj, tot_kld * (rv / tot_raw_b), nw))
+    ladder = a.ladder.split(',')
+    ks = {'gate_up': Hd, 'down': I}   # per-row input width: expert scales live inside those rows
+
+    def bits(codec, proj):
+        return C.bits_of(codec, ks[proj], a.scales)
+
+    tier, used, total_w, layer_items, layer_metrics, safeguards = _solve_alloc(
+        items, ladder, ks, a.scales, a.bpw, n_layers, E,
+        getattr(a, 'mixquant_tail', False), a.min_layer_bpw, a.max_low_frac, a.min_high_frac
+    )
     alloc = {str(L): {'gate_up': [ladder[0]] * E, 'down': [ladder[0]] * E} for L in range(n_layers)}
     gu_b = gu_w = dn_b = dn_w = early_b = early_w = late_b = late_w = 0.0
     layer_bpw = {}
@@ -956,7 +1075,8 @@ def cmd_alloc(a):
     out = {'bpw_target': a.bpw, 'bpw_experts': used / total_w, 'counts': counts, 'ladder': ladder, 'pred_obj': pred,
            'scales': a.scales,
            'proj_kld': proj_kld, 'lam': a.lam, 'alpha': a.alpha,
-           'sensitivity': 'casa' if getattr(a, 'casa', False) else 'scalar',
+           'sensitivity': ('fisher_hout' if fisher_data is not None
+                           else ('casa' if getattr(a, 'casa', False) else 'scalar')),
            'casa_avg_mult': float(torch.cat(casa_mult_all).mean()) if casa_mult_all else None,
            'casa_max_mult': float(torch.cat(casa_mult_all).max()) if casa_mult_all else None,
            'safeguards': safeguards,
@@ -969,9 +1089,44 @@ def cmd_alloc(a):
                        'early_bpw': early_b / early_w, 'late_bpw': late_b / late_w,
                        'min_layer_bpw': min(lm), 'max_layer_bpw': max(lm)},
            'layers': alloc}
+    if fisher_data is not None:
+        out['fisher_hout_path'] = fisher_path
+        out['fisher_power'] = fisher_power
+        out['fisher_norm'] = fisher_norm
+        out['fisher_eb_k0'] = fisher_eb_k0
+        out['fisher_meta'] = fisher_data.get('meta')
+    if profile is not None:
+        base_tier, _, _, _, _, _ = _solve_alloc(
+            base_items, ladder, ks, a.scales, a.bpw, n_layers, E,
+            getattr(a, 'mixquant_tail', False), a.min_layer_bpw, a.max_low_frac, a.min_high_frac
+        )
+        shift_stats = P.summarize_alloc_shifts(items, ladder, base_tier, tier, sess_mass)
+        out['personalization'] = {
+            'profile_paths': profile['paths'],
+            'profile_formats': profile['formats'],
+            'profile_models': profile['models'],
+            'profile_bcq_json': profile_bcq_json,
+            'unpermuted': bool(profile_bcq_json),
+            'alpha': profile_alpha,
+            'reserve_floor': reserve_floor,
+            'effective_alpha': eff_alpha,
+            'general_weight': 1.0 - eff_alpha,
+            'reserve_floor_capped': bool(profile_alpha > 1.0 - reserve_floor),
+            'layers_with_profile_mass': layers_blended,
+            'total_routed_tokens': profile['total_routed_tokens'],
+            'mtp_layers_skipped': profile['mtp_skipped'],
+            **shift_stats,
+        }
     json.dump(out, open(f'{a.work}/{a.name}.json', 'w'))
+    pers_msg = ''
+    if profile is not None:
+        ps = out['personalization']
+        pers_msg = (f', personalized(eff_a={ps["effective_alpha"]:.2f}, floor={ps["reserve_floor"]:.2f}, '
+                    f'shifted={ps["shifted_items"]}/{ps["total_items"]}'
+                    f' [{ps["upgraded_items"]}+/{ps["downgraded_items"]}-], unperm={ps["unpermuted"]})')
     log(f'P3 {a.name}: experts {used / total_w:.3f} bpw (gu {gu_b / gu_w:.3f}, dn {dn_b / dn_w:.3f}, '
         f'early {early_b / early_w:.3f}, late {late_b / late_w:.3f}), {counts}, pred_obj {pred:.5f}'
+        + pers_msg
         + (f', resident {resident_gib:.3f} GiB' if resident_gib is not None else ''))
 
 # ======================================================================================
@@ -998,6 +1153,10 @@ def cmd_gptq(a):
     eye_dn = torch.eye(I, device=lm.dev)
     lo, hi = (int(x) for x in a.layers.split(':')) if a.layers else (0, lm.n_layers)
     lo, hi = max(S.next, lo), min(hi, lm.n_layers)
+    chol_fp64 = getattr(a, 'cholesky_fp64', False)
+    chol_dev = getattr(a, 'cholesky_fp64_device', 'cpu')
+    if chol_fp64:
+        log(f'P4 {tag}: exact FP64 Cholesky enabled (device={chol_dev})')
     bg = Bg()
     nxt = bg.load(lambda: lm.save_layer_cpu(lo)) if lo < hi else None
     for L in range(lo, hi):
@@ -1134,7 +1293,9 @@ def cmd_gptq(a):
                         Q, pk = quant_tensor(W3, codec, rotate, L, H=Hx[si - e0], cb=cb, damp=damp_sel,
                                              Htq=Htq, alpha=a.gptaq_alpha,
                                              qronos_retract_on=getattr(a, 'qronos_retract', False),
-                                             qronos_alpha=getattr(a, 'qronos_alpha', 1.0))
+                                             qronos_alpha=getattr(a, 'qronos_alpha', 1.0),
+                                             cholesky_fp64=chol_fp64,
+                                             cholesky_fp64_device=chol_dev)
                     Qall[sel] = Q.cpu()
                     if a.scales == 'u8':      # V5-2A: fp16 group scales -> fp16 row super-scale + u8 group scale
                         pk['scales'] = C.u8_scales(pk['scales'])
@@ -1152,7 +1313,9 @@ def cmd_gptq(a):
                 Q, pk = quant_tensor(p[None], codec, rotate, L, H=None if H is None else H[None],
                                      cb=None,
                                      qronos_retract_on=getattr(a, 'qronos_retract', False),
-                                     qronos_alpha=getattr(a, 'qronos_alpha', 1.0))
+                                     qronos_alpha=getattr(a, 'qronos_alpha', 1.0),
+                                     cholesky_fp64=chol_fp64,
+                                     cholesky_fp64_device=chol_dev)
                 if a.scales == 'u8':
                     pk['scales'] = C.u8_scales(pk['scales'])
                 packed[name] = pk
@@ -2014,6 +2177,22 @@ def main():
                    help='Step 1.3 --mixquant-tail: minimum fraction of a layer experts at highest codec')
     s.add_argument('--resident-base-json', default=None,
                    help='Step 1.3: optional existing bcq.json to read fixed trunk+lm_head bytes for resident_total guard')
+    s.add_argument('--expert-profile', action='append', default=None,
+                   help='Upgrade #2: PreonStar --expert-profile JSON v1 (or fallback dict) path(s); repeatable or comma-separated')
+    s.add_argument('--profile-bcq-json', default=None,
+                   help='Upgrade #2: optional packed bcq.json used to invert per-layer hot->cold expert_perm back to HF expert IDs')
+    s.add_argument('--profile-alpha', type=float, default=0.5,
+                   help='Upgrade #2: session routing mass blend weight in [0, 1] (capped at 1 - --reserve-floor)')
+    s.add_argument('--reserve-floor', type=float, default=0.25,
+                   help='Upgrade #2: minimum general-domain routing mass weight in [0, 1] (guarantees general floor)')
+    s.add_argument('--fisher-hout', default=None,
+                   help='Upgrade #4: path to fisher_hout.pt from code/bcq_fisher.py (1-bwd diagonal H_out Fisher)')
+    s.add_argument('--fisher-power', type=float, default=1.0,
+                   help='Upgrade #4: tempering exponent for Fisher scores (1.0=exact, 0.5=sqrt-damped, 0.0=uniform)')
+    s.add_argument('--fisher-norm', choices=('p2', 'fisher'), default='p2',
+                   help='Upgrade #4: p2 keeps P2 proj_kld/n_layers budgets; fisher allocates globally across layers/projs')
+    s.add_argument('--fisher-eb-k0', type=float, default=0.0,
+                   help='Upgrade #4: optional Empirical-Bayes shrinkage pseudo-count toward layer active mean (0=off)')
     s = sp.add_parser('gptq')
     s.add_argument('--alloc', default='alloc500k')
     s.add_argument('--recipe', default=None)
@@ -2035,6 +2214,10 @@ def main():
     s.add_argument('--cb', choices=('gauss', 'fit'), default='gauss',
                    help='pair-VQ codebook: gauss = shared analytic N(0,1) (baseline), fit = one Lloyd-Max codebook '
                         'per (layer, projection) fitted on its rotated weights (V5-2B)')
+    s.add_argument('--cholesky-fp64', action='store_true',
+                   help='Upgrade #1: run GPTQ Cholesky inversion in exact FP64 (single-pass reverse Cholesky + triangular solve)')
+    s.add_argument('--cholesky-fp64-device', choices=('cpu', 'gpu'), default='cpu',
+                   help='Upgrade #1: device for exact FP64 Cholesky when --cholesky-fp64 is set (default cpu: RTX 3080 has 1/64 FP64)')
     s.add_argument('--layers', default=None, help='A:B layer range (smoke test); default all layers')
     s.add_argument('--skip-eval', action='store_true', help='skip q8_head + final_eval at the end (tuning runs)')
     s = sp.add_parser('polish')
@@ -2076,6 +2259,9 @@ def main():
     s.add_argument('--ov-margin', type=float, default=0.0005,
                    help='keep a layer only if held-out q8r weighted overlap beats P4 by this much')
     s.add_argument('--layers', default=None, help='A:B layer range (smoke test); default all layers')
+    h = sp.add_parser('heal', help='Upgrade #3: +0 B end-to-end forward-KL row-scale healing (delegates to bcq_heal.py)')
+    import bcq_heal as _bcq_heal  # noqa: E402
+    _bcq_heal.add_heal_args(h)
     presets = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'recipes', 'presets.json')))
     p.add_argument('--preset', default='bcq-m', choices=sorted(k for k in presets if not k.startswith('_')),
                    help='alloc/gptq defaults from recipes/presets.json (explicit flags override)')
@@ -2087,6 +2273,9 @@ def main():
     if a.cmd == 'corpus' and a.out is None:
         a.out = a.work
     torch.manual_seed(0)
+    if a.cmd == 'heal':
+        _bcq_heal.cmd_heal(a)
+        return
     globals()['cmd_' + a.cmd](a)
 
 

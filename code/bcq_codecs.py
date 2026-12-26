@@ -227,9 +227,106 @@ def q_pair(w2, s, cb):
 
 # ---------------- GPTQ ----------------
 
-def gptq(W, H, codec, grp, cb=None, damp=0.08, block=128):
+def cholesky_upper_inv(H, lam, fp64=False, fp64_device='cpu'):
+    """Compute the upper-triangular Cholesky factor U of (H + diag(lam))^{-1}, i.e. U^T U = (H + diag(lam))^{-1}.
+
+    When fp64=False (default), preserves the exact FP32 3-pass behavior (cholesky_ex -> cholesky_inverse ->
+    upper cholesky) on H.device so existing pipelines are unchanged.
+
+    When fp64=True, promotes H and lam to float64 on fp64_device ('cpu' default for 1/64-FP64 consumer GPUs
+    such as RTX 3080, or 'gpu'/'cuda'), symmetrizes 0.5 * (H + H^T), adds diagonal damping in FP64, and uses
+    single-pass exact FP64 reverse Cholesky + triangular solve:
+        Hrev = J H J,  Lrev Lrev^T = Hrev,  U = J Lrev^{-1} J
+    where J flips both matrix dimensions. Because J is an orthogonal involution, U is upper triangular with
+    positive diagonal and satisfies U^T U = H^{-1} without forming H^{-1} explicitly. Adaptive damping escalates
+    only on still-failing experts (exact 10x, 100x, 1000x total lam). Casts U back to H.dtype on H.device.
+    """
+    assert H.ndim == 3 and H.shape[-1] == H.shape[-2], f'cholesky_upper_inv: expected [E,K,K], got {tuple(H.shape)}'
+    E, K, _ = H.shape
+    out_dev, out_dtype = H.device, H.dtype
+    if not fp64:
+        H = H.clone()
+        H += torch.diag_embed(lam[:, None].expand(E, K))
+        # A cold or rank-deficient expert can stay non-PD at its adaptive damping (real failure: layer 13 of the
+        # v4a-cal4a u8 alloc, leading minor 1089). Escalate damping only on the offending batch elements, up to
+        # 1000x, and symmetrize first; the heavy damping only softens GPTQ for that expert, it never corrupts others.
+        # a corrupted H (NaN/Inf) must fail loudly, not be 'fixed' by damping escalation
+        assert torch.isfinite(H).all(), f'gptq: non-finite H for experts {(~torch.isfinite(H)).flatten(1).any(1).nonzero().flatten().tolist()}'
+        L, info = torch.linalg.cholesky_ex(H)
+        if info.any():
+            bad = info != 0
+            for it in range(3):
+                Hb = 0.5 * (H[bad] + H[bad].transpose(-1, -2))
+                H[bad] = Hb + torch.diag_embed((lam[bad] * 10.0 ** (it + 1))[:, None].expand(int(bad.sum()), K))
+                L, info = torch.linalg.cholesky_ex(H)
+                if not info.any():
+                    break
+            print(f'gptq: escalated damping on {int(bad.sum())} non-PD expert(s), info={info.tolist()}')
+            assert not info.any(), f'gptq: H still not positive-definite after 1000x damping: {info.nonzero().flatten().tolist()}'
+        Hinv = torch.cholesky_inverse(L)
+        U = torch.linalg.cholesky(Hinv, upper=True)
+        return U
+
+    mode = str(fp64_device).lower()
+    if mode == 'cpu':
+        calc_dev = torch.device('cpu')
+    elif mode in ('gpu', 'cuda'):
+        calc_dev = out_dev if out_dev.type == 'cuda' else torch.device('cuda')
+    else:
+        raise ValueError(f'cholesky_upper_inv: unknown fp64_device={fp64_device!r} (expected "cpu" or "gpu")')
+
+    # Transfer in input dtype (halves PCIe D2H bandwidth for FP32 -> CPU), then promote to FP64.
+    H_in = H.detach().to(calc_dev)
+    H64 = H_in.to(torch.float64)
+    if H64 is H_in:
+        H64 = H64.clone()
+    del H_in
+    lam64 = lam.detach().to(calc_dev, dtype=torch.float64)
+
+    # Corrupted H or damping (NaN/Inf) must fail loudly, not be masked by damping escalation.
+    assert torch.isfinite(H64).all(), f'gptq: non-finite H for experts {(~torch.isfinite(H64)).flatten(1).any(1).nonzero().flatten().tolist()}'
+    assert torch.isfinite(lam64).all(), f'gptq: non-finite damping for experts {(~torch.isfinite(lam64)).nonzero().flatten().tolist()}'
+
+    H64 = 0.5 * (H64 + H64.transpose(-1, -2))
+    Hrev = H64.flip(-2, -1)
+    del H64
+    Hrev.diagonal(dim1=-2, dim2=-1).add_(lam64[:, None])
+    Lrev, info = torch.linalg.cholesky_ex(Hrev)
+    if info.any():
+        bad_orig = info != 0
+        still_bad = bad_orig.clone()
+        added = torch.ones(E, dtype=torch.float64, device=calc_dev)  # 1x lam64 already added
+        for mult in (10.0, 100.0, 1000.0):
+            idx = still_bad.nonzero().flatten()
+            delta = (mult - added[idx]) * lam64[idx]
+            Hb = Hrev[idx]
+            Hb.diagonal(dim1=-2, dim2=-1).add_(delta[:, None])
+            Hrev[idx] = Hb
+            added[idx] = mult
+            Lb, info_b = torch.linalg.cholesky_ex(Hb)
+            Lrev[idx] = Lb
+            info[idx] = info_b
+            still_bad[idx] = info_b != 0
+            if not still_bad.any():
+                break
+        print(f'gptq: escalated damping on {int(bad_orig.sum())} non-PD expert(s), info={info.tolist()}')
+        assert not info.any(), f'gptq: H still not positive-definite after 1000x damping: {info.nonzero().flatten().tolist()}'
+    del Hrev
+
+    # Solve Lrev @ Urev = I in exact FP64, cast before flipping to halve memory bandwidth.
+    eye = torch.eye(K, dtype=torch.float64, device=calc_dev).expand(E, K, K)
+    Urev = torch.linalg.solve_triangular(Lrev, eye, upper=False)
+    del Lrev
+    U = Urev.to(out_dtype).flip(-2, -1).contiguous()
+    del Urev
+    return U.to(out_dev)
+
+
+def gptq(W, H, codec, grp, cb=None, damp=0.08, block=128, cholesky_fp64=False, cholesky_fp64_device='cpu'):
     """Batched GPTQ. W [E,R,K] float32 (basis already rotated), H [E,K,K] float32.
     damp: float or [E] tensor of per-expert damping fractions.
+    cholesky_fp64: if True, run exact FP64 Cholesky inversion via cholesky_upper_inv (default False).
+    cholesky_fp64_device: 'cpu' (default, CPU BLAS) or 'gpu' when cholesky_fp64=True.
     Returns (What [E,R,K], codes [E,R,K or K/2] uint8, scales [E,R,ng] f16)."""
     E, R, K = W.shape
     W = W.clone()
@@ -239,28 +336,14 @@ def gptq(W, H, codec, grp, cb=None, damp=0.08, block=128):
     diag[dead] = 1.0
     W[dead[:, None, :].expand_as(W)] = 0
     s = group_scales(W, codec, grp.to(W.device), diag.clone(), cb=cb)
-    d_t = torch.as_tensor(damp, device=W.device, dtype=W.dtype)
-    lam = d_t * diag.mean(-1)
-    H += torch.diag_embed(lam[:, None].expand(E, K))
-    # A cold or rank-deficient expert can stay non-PD at its adaptive damping (real failure: layer 13 of the
-    # v4a-cal4a u8 alloc, leading minor 1089). Escalate damping only on the offending batch elements, up to
-    # 1000x, and symmetrize first; the heavy damping only softens GPTQ for that expert, it never corrupts others.
-    # a corrupted H (NaN/Inf) must fail loudly, not be 'fixed' by damping escalation
-    assert torch.isfinite(H).all(), f'gptq: non-finite H for experts {(~torch.isfinite(H)).flatten(1).any(1).nonzero().flatten().tolist()}'
-    L, info = torch.linalg.cholesky_ex(H)
-    if info.any():
-        bad = info != 0
-        for it in range(3):
-            Hb = 0.5 * (H[bad] + H[bad].transpose(-1, -2))
-            H[bad] = Hb + torch.diag_embed((lam[bad] * 10.0 ** (it + 1))[:, None].expand(int(bad.sum()), K))
-            L, info = torch.linalg.cholesky_ex(H)
-            if not info.any():
-                break
-        print(f'gptq: escalated damping on {int(bad.sum())} non-PD expert(s), info={info.tolist()}')
-        assert not info.any(), f'gptq: H still not positive-definite after 1000x damping: {info.nonzero().flatten().tolist()}'
-    Hinv = torch.cholesky_inverse(L)
-    U = torch.linalg.cholesky(Hinv, upper=True)
-    del H, L, Hinv
+    if cholesky_fp64:
+        d_t = torch.as_tensor(damp, device=W.device, dtype=torch.float64)
+        lam = d_t * diag.double().mean(-1)
+    else:
+        d_t = torch.as_tensor(damp, device=W.device, dtype=W.dtype)
+        lam = d_t * diag.mean(-1)
+    U = cholesky_upper_inv(H, lam, fp64=cholesky_fp64, fp64_device=cholesky_fp64_device)
+    del H
     gk = grp.to(W.device)
     pair = codec in PV_K
     Q = torch.zeros_like(W)
