@@ -1,0 +1,36 @@
+{
+  "model": "Muse-Glimmer-1.5-30B BCQ (packed_muse_glimmer_11p1g_bkt, 3.488 bpw, 11.07 GiB)",
+  "context_validated": 4096,
+  "quality_mode": "lossless",
+  "single_node_bc250": {
+    "binary": "/home/server/p36/.worktrees/muse-glimmer/p36",
+    "model_path": "/home/server/bcq-models/muse-glimmer-1.5-30b-bcq",
+    "command": "./p36 --vulkan -m /home/server/bcq-models/muse-glimmer-1.5-30b-bcq -c 4096",
+    "medians_p36_bench_n64": {
+      "ctx512": {"pp_tps": 206.94, "tg_tps": 24.26},
+      "ctx2304": {"pp_tps": 178.54, "tg_tps": 21.97},
+      "ctx4096": {"pp_tps": 160.58, "tg_tps": 20.84}
+    },
+    "peak_memory": {"drm_resident_gtt_kib": 11616228, "drm_resident_vram_kib": 243968, "vm_rss_kb": 1084596}
+  },
+  "distributed_cuda_best": {
+    "cut": 37,
+    "worker_bc250": "./p36-stage --muse-glimmer --role worker --listen 0.0.0.0 19060 -m /home/server/bcq-models/muse-glimmer-1.5-30b-bcq --range 37 52 --ctx 4096",
+    "coordinator_pc_cuda": "./p36-stage --muse-glimmer --cuda --role coordinator --connect 192.168.3.50 19060 -m /home/trecto/bcq/packed_muse_glimmer_11p1g_bkt --cut 37 --ctx 4096 --f16-wire",
+    "medians_p36_stage_n64": {
+      "tok491": {"pp_tps": 493.12, "tg_tps": 32.76, "local_ms": 16.05, "worker_ms": 14.48},
+      "tok3593": {"pp_tps": 591.66, "tg_tps": 31.18, "local_ms": 16.87, "worker_ms": 15.20}
+    },
+    "peak_rtx3080_vram_mib": 9096
+  },
+  "distributed_vulkan_best": {
+    "cut": 36,
+    "worker_bc250": "./p36-stage --muse-glimmer --role worker --listen 0.0.0.0 19060 -m /home/server/bcq-models/muse-glimmer-1.5-30b-bcq --range 36 52 --ctx 4096",
+    "coordinator_pc_vulkan": "./p36-stage --muse-glimmer --role coordinator --connect 192.168.3.50 19060 -m /home/trecto/bcq/packed_muse_glimmer_11p1g_bkt --cut 36 --ctx 4096 --f16-wire",
+    "medians_p36_stage_n64": {
+      "tok491": {"pp_tps": 296.43, "tg_tps": 29.24, "local_ms": 18.86, "worker_ms": 15.30},
+      "tok3593": {"pp_tps": 371.36, "tg_tps": 28.06, "local_ms": 20.18, "worker_ms": 15.48}
+    },
+    "peak_rtx3080_vram_mib": 8876
+  }
+}
