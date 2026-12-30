@@ -264,7 +264,13 @@ def cholesky_upper_inv(H, lam, fp64=False, fp64_device='cpu'):
             print(f'gptq: escalated damping on {int(bad.sum())} non-PD expert(s), info={info.tolist()}')
             assert not info.any(), f'gptq: H still not positive-definite after 1000x damping: {info.nonzero().flatten().tolist()}'
         Hinv = torch.cholesky_inverse(L)
-        U = torch.linalg.cholesky(Hinv, upper=True)
+        U, info = torch.linalg.cholesky_ex(Hinv, upper=True)
+        if info.any():
+            # The FP32 inverse of a PD but ill-conditioned H can lose positive-definiteness: redo only those experts
+            # in FP64. H already carries lam (and any escalation), so no extra damping is added here.
+            bad = info != 0
+            print(f'gptq: FP64 redo for {int(bad.sum())} expert(s) with a non-PD FP32 inverse, info={info.tolist()}')
+            U[bad] = cholesky_upper_inv(H[bad], torch.zeros_like(lam[bad]), fp64=True, fp64_device=fp64_device)
         return U
 
     mode = str(fp64_device).lower()

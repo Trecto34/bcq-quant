@@ -285,7 +285,28 @@ def benchmark_cpu_fp64():
           f'fp64_rev={est_40L["fp64_rev"]:.1f}s')
 
 
+def test_fp32_inverse_fallback():
+    """A PD H whose FP32 inverse is not PD (Candidate B, layer 1) is redone in FP64; other experts stay bit-identical."""
+    H = []
+    for seed in (0, 2):
+        torch.manual_seed(seed)
+        v = torch.randn(1, 128)
+        H.append(v.T @ v)
+    H = torch.stack(H)
+    lam = 1e-6 * torch.diagonal(H, dim1=-2, dim2=-1).mean(-1)
+    L, info = torch.linalg.cholesky_ex(H + torch.diag_embed(lam[:, None].expand(2, 128)))
+    assert not info.any()
+    ref, info = torch.linalg.cholesky_ex(torch.cholesky_inverse(L), upper=True)
+    assert info[0] == 0 and info[1] != 0, info       # the case this test is about
+    U = C.cholesky_upper_inv(H, lam)
+    assert torch.isfinite(U).all() and (torch.diagonal(U, dim1=-2, dim2=-1) > 0).all()
+    assert torch.equal(U[0], ref[0])
+    assert torch.equal(U.triu(), U)
+    print('fp32 inverse fallback ok')
+
+
 if __name__ == '__main__':
+    test_fp32_inverse_fallback()
     test_well_conditioned_parity()
     test_ill_conditioned_stability_and_escalation()
     test_fail_loudly_and_validation()
