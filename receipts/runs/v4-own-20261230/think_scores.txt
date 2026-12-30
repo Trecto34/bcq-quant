@@ -1,0 +1,24 @@
+A = production BCQ-M, B = v4 own answers
+thinking       tokens  26291  A 0.1005  B 0.0739  A-B +0.0265 [+0.0200, +0.0337]  median A 0.0068 B 0.0046
+answer         tokens  22544  A 0.1085  B 0.0769  A-B +0.0317 [+0.0191, +0.0455]  median A 0.0003 B 0.0002
+both           tokens  48835  A 0.1042  B 0.0753  A-B +0.0289 [+0.0211, +0.0377]  median A 0.0022 B 0.0015
+agentic        tokens    205  A 0.0997  B 0.0976  A-B +0.0021 [-0.1374, +0.0811]  median A 0.0065 B 0.0077
+chat           tokens  12389  A 0.2585  B 0.1938  A-B +0.0648 [+0.0378, +0.0912]  median A 0.0285 B 0.0184
+code           tokens  14092  A 0.0523  B 0.0363  A-B +0.0161 [+0.0124, +0.0195]  median A 0.0003 B 0.0002
+math           tokens  15421  A 0.0398  B 0.0263  A-B +0.0135 [+0.0104, +0.0161]  median A 0.0005 B 0.0003
+tools          tokens   6728  A 0.0764  B 0.0506  A-B +0.0258 [+0.0173, +0.0365]  median A 0.0027 B 0.0020
+
+A = Candidate B, B = v4 own answers
+thinking       tokens  26291  A 0.0874  B 0.0739  A-B +0.0135 [+0.0104, +0.0169]  median A 0.0061 B 0.0046
+answer         tokens  22544  A 0.0919  B 0.0769  A-B +0.0151 [+0.0093, +0.0217]  median A 0.0003 B 0.0002
+both           tokens  48835  A 0.0895  B 0.0753  A-B +0.0142 [+0.0109, +0.0184]  median A 0.0019 B 0.0015
+agentic        tokens    205  A 0.1012  B 0.0976  A-B +0.0036 [-0.0002, +0.0425]  median A 0.0074 B 0.0077
+chat           tokens  12389  A 0.2224  B 0.1938  A-B +0.0287 [+0.0181, +0.0452]  median A 0.0240 B 0.0184
+code           tokens  14092  A 0.0457  B 0.0363  A-B +0.0094 [+0.0079, +0.0115]  median A 0.0003 B 0.0002
+math           tokens  15421  A 0.0340  B 0.0263  A-B +0.0077 [+0.0052, +0.0101]  median A 0.0004 B 0.0003
+tools          tokens   6728  A 0.0636  B 0.0506  A-B +0.0129 [+0.0063, +0.0186]  median A 0.0022 B 0.0020
+
+3e3e68124a072d8a09839d499c3b4b6ee168ad644b521b212571e0a18eeebe35  out.jsonl
+023ec39595e1335a4ea558a31221c56e5aa0141ab21cea58a19b1d18752f9228  prompts.jsonl
+85fa233a7b2192ed085c0f0b11f202e2fecdba6657bb551f81a03f7a5044a3fd  think.tokens.bin
+8a845e09fb200fbe11b629340f180ac35c20583ef5f9ff8794689877b6112492  ~/bcq/work-cal4aown/corpus.pt

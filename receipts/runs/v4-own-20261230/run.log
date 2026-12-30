@@ -1,0 +1,25 @@
+16:03:09 START ref
+16:10:16 END ref
+16:10:16 START think_prod
+16:17:28 END think_prod
+16:17:28 START think_B
+16:24:42 END think_B
+THINK: production - B
+assistant KL  A 0.1567  B 0.1565  A-B +0.0002  95% CI [-0.0179, +0.0191]  noise  (53 chunks)
+16:24:43 START stats
+16:36:09 END stats
+16:36:09 START alloc
+16:36:11 END alloc
+size 13351920920 limit 13351920920
+16:36:12 START gptq
+18:23:16 END gptq
+18:23:16 START eval6_own
+18:33:32 END eval6_own
+18:33:32 START think_own
+18:40:30 END think_own
+THINK: B - own
+assistant KL  A 0.1565  B 0.1272  A-B +0.0292  95% CI [+0.0131, +0.0475]  significant  (53 chunks)
+EVAL6: B - own
+assistant KL  A 0.0472  B 0.0462  A-B +0.0010  95% CI [-0.0007, +0.0027]  noise  (79 chunks)
+raw KL  A 0.2595  B 0.2560  A-B +0.0034  95% CI [-0.0024, +0.0093]  noise  (120 chunks)
+CHAIN_DONE

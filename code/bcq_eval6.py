@@ -25,6 +25,7 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bcq_quant as Q  # noqa: E402
+import bcq_spinor  # noqa: E402
 from bcq_quant import LM, QT, Streams, advance, layer_tensors, log, set_param  # noqa: E402
 from bcq_ref import read_tokens  # noqa: E402
 
@@ -50,7 +51,8 @@ def apply_q(layer, pk, parts, dev, trunk_q6r=None, L=-1):
         if k.startswith('experts.'):
             if 'experts' in parts:
                 _, proj, codec, _ = k.split('.')
-                W = QT(p, dev, cbs.get(f'cb_{proj}_{codec}'), trainable=False)()
+                v4 = p.get('meta', {}).get('format') == bcq_spinor.FORMAT
+                W = bcq_spinor.dequant_spinor_v4_entry(p, dev) if v4 else QT(p, dev, cbs.get(f'cb_{proj}_{codec}'), trainable=False)()
                 getattr(layer.mlp.experts, proj + '_proj').data[torch.tensor(p['experts'], device=dev)] = W.to(Q.DT)
         elif 'trunk' in parts:
             m, pname, orig = tens[k]

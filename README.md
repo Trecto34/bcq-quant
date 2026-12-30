@@ -18,6 +18,7 @@ quality on one small board: a 35B-A3B MoE runs in 11.81 GiB at 94 t/s decode,
 
 - [Why BCQ](#why-bcq)
 - [Quick start](#quick-start)
+- [BCQ v4 (new)](#bcq-v4-new)
 - [Models](#models)
 - [What's in a BCQ model](#whats-in-a-bcq-model)
 - [Results: Qwen4-35B-A3B](#results-qwen4-35b-a3b)
@@ -63,13 +64,62 @@ The Qwen4 v3.0 packs need PreonStar tag `bcq-v3.0` (`4882b3d`) or newer; older
 binaries refuse the bucketed head instead of running it wrongly. The
 Inkling-2-Mini pack needs `022569d` or newer.
 
+## BCQ v4 (new)
+
+BCQ v4 is the new default recipe for Qwen4-35B-A3B. It keeps the size of BCQ-M (12.43 GiB) and gets closer to BF16:
+
+| KL vs BF16 (lower is better) | BCQ-M | BCQ v4 |
+|---|---|---|
+| eval6, assistant tokens | 0.0531 | **0.0462** |
+| thinking test (thinking + answer tokens) | 0.1042 | **0.0753** |
+
+Two things changed: a 2x2 matrix per weight group inside the same scale byte (`code/bcq_spinor.py`), and calibration on
+Qwen4's own answers with thinking. Evidence and limits: [DECISIONS.md](DECISIONS.md) section 10.
+
+**Status: there are no v4 weights to download yet.** `bcq_pack.py` cannot write a v4 pack and PreonStar cannot load one.
+
+**To run a model today**, download BCQ-M, the best pack that runs (needs PreonStar `4882b3d` or newer):
+
+```sh
+hf download Trecto/Qwen4-35B-A3B-BCQ-M --revision v1.0 --exclude "ple/ple_ngram_q8_0.gguf" --local-dir models/Qwen4-35B-A3B-BCQ-M
+./p36-server --vulkan -m models/Qwen4-35B-A3B-BCQ-M --ctx 65536 --mtp-draft 5 --mtp-margin 1.0 --port 8000
+```
+
+**To get the v4 quantizer:**
+
+```sh
+git clone https://github.com/Trecto34/bcq-quant.git && cd bcq-quant     # or: git pull
+uv venv ~/bcq/.venv && bash install.sh
+hf download Qwen/Qwen4-35B-A3B --local-dir ~/bcq/src                    # BF16 source, 113.6 GB
+```
+
+**To quantize with it** (times from an RTX 3080 10 GB):
+
+```sh
+WORK=~/bcq/work-NAME bash pipeline_v4.sh text    # ~25 min, once per base model; a BC-250 (BC250=user@host) writes the answers
+WORK=~/bcq/work-NAME bash pipeline_v4.sh quant   # ~2 h, output in $WORK/q_alloc_bcq_v4; resumes after a stop
+WORK=~/bcq/work-NAME bash pipeline_v4.sh test    # ~17 min, eval6 + thinking test
+```
+
+`text` starts from the `cal4a` corpus in `~/bcq/work-cal4a`, and `test` needs the eval6 files in `~/bcq/eval6`. Neither is
+in this repo. `bench/make_cal4a.py` builds the corpus; without eval6, run only `text` and `quant`.
+
+**What PreonStar needs before v4 can run:**
+
+- **Loader:** accept `format_version` 2 and load the matrix tables. v4 packs must use version 2, because current builds refuse it;
+  the codec check alone would let them read v4 weights wrongly.
+- **Shaders:** the 2x2 decode in the 8 `bcq_moe_*` shaders. A benchmark patch exists. It costs 2-4% decode speed without MTP.
+- **MTP head:** keep its f16 group scales working beside the v4 scale byte.
+- **Tests:** parity between the runtime and the Python decoder, then eval6 on the BC-250.
+
 ## Models
 
 Published BCQ packs, all runnable in PreonStar:
 
 | pack | base model |
 |---|---|
-| [Qwen4-35B-A3B-BCQ](https://huggingface.co/Trecto/Qwen4-35B-A3B-BCQ) | Qwen/Qwen4-35B-A3B (the reference pack) |
+| [Qwen4-35B-A3B-BCQ-M](https://huggingface.co/Trecto/Qwen4-35B-A3B-BCQ-M) | Qwen/Qwen4-35B-A3B (best quality that runs today) |
+| [Qwen4-35B-A3B-BCQ](https://huggingface.co/Trecto/Qwen4-35B-A3B-BCQ) | Qwen/Qwen4-35B-A3B (the reference pack, v3.0) |
 | [Qwen4-35B-A3B-abliterated-BCQ](https://huggingface.co/Trecto/Qwen4-35B-A3B-abliterated-BCQ) | orcarouter/Qwen4-35B-A3B-abliterated |
 | [Qwen4-35B-A3B-Unbound-BCQ](https://huggingface.co/Trecto/Qwen4-35B-A3B-Unbound-BCQ) | nokeepai/Qwen4-35B-A3B-Unbound |
 | [Swift-Qwen4-35B-A3B-BCQ](https://huggingface.co/Trecto/Swift-Qwen4-35B-A3B-BCQ) | ukisai/Swift-Qwen4-35B-A3B |
@@ -197,8 +247,8 @@ P="$HOME/bcq/.venv/bin/python code/bcq_quant.py"
 $P corpus --chat CHAT.txt --code CODE.txt --docs DOCS.txt  # calibration + eval rows
 $P stats                                   # P1: routing heat per expert
 $P sense --bs 2                            # P2: sensitivity per tensor class
-$P alloc                                   # P3: knapsack -> codec per expert (preset bcq-m)
-$P gptq                                    # P4: GPTQ -> ~/bcq/work/q_alloc_bcq_m
+$P --preset bcq-m alloc                    # P3: knapsack -> codec per expert
+$P --preset bcq-m gptq                     # P4: GPTQ -> ~/bcq/work/q_alloc_bcq_m
 ```
 
 `--preset` (before the subcommand) picks the `alloc`/`gptq` defaults from
@@ -206,12 +256,15 @@ $P gptq                                    # P4: GPTQ -> ~/bcq/work/q_alloc_bcq_
 
 | preset | experts | resident on BC-250 | use |
 |---|---|---|---|
-| `bcq-m` (default) | 2.836 bpw | 12.43 GiB | best quality; contexts up to ~64K |
+| `bcq-v4` (default) | 2.836 bpw | 12.43 GiB (computed) | best quality; **cannot be packed or run yet** |
+| `bcq-m` | 2.836 bpw | 12.43 GiB | best quality that runs today; contexts up to ~64K |
 | `bcq-s` | 2.670 bpw (the v3.0 release recipe) | 11.81 GiB | long contexts (131K+), more free UMA |
 
 `$P --preset bcq-s alloc` and `$P --preset bcq-s gptq` use the v3.0 settings
 (v3.0 also used the `cal4a` calibration corpus). The byte targets assume the
-bucketed head below; both presets share it.
+bucketed head below; all presets share it.
+
+`bcq-v4` has its own command and limits: see [BCQ v4](#bcq-v4-new).
 
 ```sh
 python code/bcq_pack.py --src ~/bcq/src --qdir ~/bcq/work/q_alloc_bcq_m \
@@ -256,6 +309,7 @@ python code/bcq_pack_flashhead.py --model-dir out/model               # FlashHea
 | `code/` | quantizer (`bcq_quant.py`, `bcq_inkling2.py`), codecs, packers, pure-NumPy decoder/verifier, `merge_lora.py`, eval6 evaluator |
 | `code/recipes/` | per-architecture quantization recipes (`qwen4_moe.json`) |
 | `code/merge_lora.py` | merge a PEFT LoRA into BF16 safetensors before quantizing |
+| `pipeline_v4.sh`, `bench/own_answers/` | the default v4 recipe: own-answer text, calibration set, thinking test |
 | `bench/` | P0 microbenchmarks behind the codec and layout choices: GEMV shader, rotation and sort tests, QSA churn, head bucketing |
 | `receipts/` | raw evidence: KLD and allocation JSONs, logs from the quant runs, P9 parity/speed |
 | [DECISIONS.md](DECISIONS.md) | plan, settled facts, memory budget, owner decisions |

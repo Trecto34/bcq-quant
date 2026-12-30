@@ -479,6 +479,8 @@ def main():
                 continue
             _, proj, codec, _ = k.split('.')
             m = v['meta']
+            if m.get('format'):   # its codes and scales have the v3 shapes: a v3 pack would be silently wrong
+                raise SystemExit(f'{a.qdir}: {m["format"]} (BCQ v4) cannot be packed yet; quantize with --preset bcq-m')
             exp_rot[proj] = bool(m['rotate'])
             exp_seed[proj] = m['seed']
             codes = v['codes'].numpy()

@@ -2302,6 +2302,8 @@ def main():
                    help='SinkTokenPolicy: Hessian weight for sink rows in [0, 1) (default 0.0 = exclude completely)')
     s.add_argument('--layers', default=None, help='A:B layer range (smoke test); default all layers')
     s.add_argument('--skip-eval', action='store_true', help='skip q8_head + final_eval at the end (tuning runs)')
+    s.add_argument('--format', choices=('v3', 'v4'), default='v3', help='v4 = Spinor pair-VQ (bcq_spinor.py), same size; bcq_pack.py cannot pack it yet')
+    s.add_argument('--flip-passes', type=int, default=2, help='v4: flip_refine passes')
     s = sp.add_parser('polish')
     s.add_argument('--alloc', default='alloc500k')
     s.add_argument('--qdir', default=None, help='input q_<qdir> suffix if different from --alloc')
@@ -2345,7 +2347,7 @@ def main():
     import bcq_heal as _bcq_heal  # noqa: E402
     _bcq_heal.add_heal_args(h)
     presets = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'recipes', 'presets.json')))
-    p.add_argument('--preset', default='bcq-m', choices=sorted(k for k in presets if not k.startswith('_')),
+    p.add_argument('--preset', default='bcq-v4', choices=sorted(k for k in presets if not k.startswith('_')),
                    help='alloc/gptq defaults from recipes/presets.json (explicit flags override)')
     pre, _ = p.parse_known_args()
     for cmd, defaults in presets[pre.preset].items():
@@ -2358,6 +2360,10 @@ def main():
     if a.cmd == 'heal':
         _bcq_heal.cmd_heal(a)
         return
+    if a.cmd == 'gptq' and a.format == 'v4':
+        import bcq_spinor
+        log('BCQ v4 format: no packer or runtime loader yet; use --preset bcq-m for a pack that runs on the BC-250')
+        globals()['quant_tensor'] = bcq_spinor.make_quant_tensor(quant_tensor, layer_seed, a.flip_passes)
     globals()['cmd_' + a.cmd](a)
 
 

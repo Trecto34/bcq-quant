@@ -408,3 +408,23 @@ Per-token resident cost (10 full-attn layers, or 11 with MTP; includes `33 B/tok
   UMA free at a filled 131K context (BCQ-S 758 MiB) and decodes 9% slower there.
 - **Rejected:** adding cal21 rows to the cal4a calibration at the same size (assistant KL 0.0537, CI includes 0).
 - Receipts: `artifacts/bcq-roadmap/2026-12-16-r1/step-2.3-budget-12.5g/` and `step-2.4-lever1-cal21mix/`.
+
+## 10. BCQ v4 with own-answer calibration is the default recipe (2026-12-30)
+
+- **Default:** `--preset bcq-v4` / `pipeline_v4.sh`. Same allocation settings and bytes as BCQ-M (13,351,920,920 B). Two changes: the
+  Spinor pair-VQ format (`code/bcq_spinor.py`), and calibration on cal4a (71 rows) + 36 rows of Qwen4's own answers with thinking.
+- **KL vs BF16** (paired 95% CI of the gain):
+
+| test | BCQ-M | v4, cal4a (Candidate B) | v4, own answers | own answers vs BCQ-M | own answers vs Candidate B |
+|---|---|---|---|---|---|
+| eval6 assistant | 0.0531 | 0.0472 | **0.0462** | +0.0069 [0.0051, 0.0088] | +0.0010 [-0.0007, 0.0027] (noise) |
+| thinking test | 0.1042 | 0.0895 | **0.0753** | +0.0289 [0.0211, 0.0377] | +0.0142 [0.0109, 0.0184] |
+| corpus KLD | 0.1387 | 0.1251 | **0.1189** | -14.2% | -4.9% |
+
+- **Limits:** one run; test and calibration prompts are different rows of the same datasets; no control with 36 other rows on the
+  thinking test; the production BCQ-M pack wrote the text, BF16 only scored it.
+- **BC-250 speed** (v3 pack sent through the v4 shader math): decode without MTP -3.9% at 2K, -3.3% at 4K, -1.8% at 8K; MTP step time +2 to 6%.
+- **Open:** v4 packer and PreonStar loader. Until then `--preset bcq-m` makes the packs. The MTP head has f16 group scales, so the v4
+  decode path needs that case too.
+- Receipts: `receipts/runs/v4-own-20261230/`. The generated text stays local (third-party prompts); its sha256 is in `think_scores.txt`.
+- Compare eval6 runs only at the same `--bs`: bs 1 and bs 2 gave per-chunk KL up to 1.4% apart on the same weights.
