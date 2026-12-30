@@ -60,8 +60,14 @@ def dequant_spinor_v4_rotated(codes_u8, u8_bytes, s_row_f16, cb_f16, M64_f16, gr
     s_grp = torch.where((ai == 0) | (s_row[..., None] <= 0), torch.zeros_like(s_grp), s_grp)
 
     g_pair = grp.to(dev)[0::2]                                    # [K/2]
-    vals = cb_all[ai[:, :, g_pair], codes_u8.to(dev, dtype=torch.long)]  # [E, R, K/2, 2]
-    return (vals * s_grp[:, :, g_pair, None]).flatten(-2)
+    E, R, half_k = codes_u8.shape
+    out = torch.empty((E, R, half_k * 2), device=dev, dtype=torch.float32)
+    for e in range(E):
+        ai_e = ai[e][:, g_pair]
+        cd_e = codes_u8[e].to(dev, dtype=torch.long)
+        vals_e = cb_all[ai_e, cd_e]                               # [R, K/2, 2]
+        out[e] = (vals_e * s_grp[e][:, g_pair, None]).flatten(-2)
+    return out
 
 
 def dequant_spinor_v4_entry(pk, dev):
@@ -165,6 +171,7 @@ def quant_spinor_v4_batch(Wr, Hr, codec, grp, cb, M64, damp, is_down=False, flip
         s_grp[e] = torch.where(aie > 0, (num / den).clamp_min(1e-10), torch.zeros_like(se))
 
     s_grp, sc_idx, s_row = snap_sc2(s_grp, best_ai, grid, mid)
+    del v, a, s_init, smax, rel, is_dead_g, is_tail_g, u, a_pair, cb_m_flat, cb_m_n2, cb_m_T, cb_all_n2
 
     # Step 2: Exact 2x2 Mahalanobis Block-GPTQ (+ down_proj pair act-order)
     lam = damp * diag.mean(-1)
@@ -234,11 +241,16 @@ def quant_spinor_v4_batch(Wr, Hr, codec, grp, cb, M64, damp, is_down=False, flip
     cb_cache.clear()
 
     codes = torch.gather(codes_p, 2, inv_perm_p[:, None, :].expand(E, R, K // 2)) if is_down else codes_p
-    del U
+    del U, W, W_p, gk_p
+    if is_down:
+        del codes_p, inv_perm_p, perm_p, perm_k, pair_e
 
     g_pair = gk[0::2]
     def deq_cur(cds, sv, aiv):
-        return (cb_all[aiv[:, :, g_pair], cds] * sv[:, :, g_pair, None]).flatten(-2)
+        out_q = torch.empty((E, R, K), device=dev, dtype=torch.float32)
+        for e in range(E):
+            out_q[e] = (cb_all[aiv[e][:, g_pair], cds[e]] * sv[e][:, g_pair, None]).flatten(-2)
+        return out_q
 
     # Step 3: Uniform group-hoisted flip_refine + exact 2-bit tight scale refit
     if flip_passes > 0:
@@ -277,8 +289,12 @@ def quant_spinor_v4_batch(Wr, Hr, codec, grp, cb, M64, damp, is_down=False, flip
                         s1 = d1.gather(2, bi_u)[:, :, 0] * acc
                         Rm += torch.stack([s0, s1], dim=-1) @ Hr_d[:, c0:c0 + 2, :]
                         codes[:, :, j] = torch.where(acc, nbr[cur].gather(2, bi_u)[..., 0], cur)
+                del cg_cur_tab, cg_nbr_tab
+            del Rm
             # Refit scales in exact 2-bit tight grid & update (s_grp, sc_idx, s_row) atomically per row
-            Q_un = cb_all[best_ai[:, :, g_pair], codes].flatten(-2)
+            Q_un = torch.empty((E, R, K), device=dev, dtype=torch.float32)
+            for e in range(E):
+                Q_un[e] = cb_all[best_ai[e][:, g_pair], codes[e]].flatten(-2)
             A_m = Q_un.new_zeros(E, R, ng, ng)
             c_v = Q_un.new_zeros(E, R, ng)
             for g, ig in enumerate(idx_g):
@@ -286,6 +302,8 @@ def quant_spinor_v4_batch(Wr, Hr, codec, grp, cb, M64, damp, is_down=False, flip
                 for g2, ig2 in enumerate(idx_g):
                     A_m[..., g, g2] = (Pm[..., ig2] * Q_un[..., ig2]).sum(-1)
                 c_v[..., g] = (Q_un[..., ig] * T[..., ig]).sum(-1)
+                del Pm
+            del Q_un
             A_m = 0.5 * (A_m + A_m.transpose(-1, -2))
             s_ls = torch.linalg.solve_ex(A_m, c_v[..., None])[0][..., 0].clamp_min(1e-10)
             s_new, sc_idx_new, s_row_new = snap_sc2(s_ls, best_ai, grid, mid)
@@ -294,9 +312,14 @@ def quant_spinor_v4_batch(Wr, Hr, codec, grp, cb, M64, damp, is_down=False, flip
             s_grp = torch.where(ok[..., None], s_new, s_grp)
             sc_idx = torch.where(ok[..., None], sc_idx_new, sc_idx)
             s_row = torch.where(ok, s_row_new, s_row)
+            del A_m, c_v, s_ls, s_new, sc_idx_new, s_row_new, ok
+        del T, cb_nbr, nbr, d_cb
+    del Hr_d
 
     codes_u8 = codes.to(torch.uint8)
+    del codes
     u8_bytes = ((best_ai << 2) | sc_idx).to(torch.uint8)
+    del best_ai, sc_idx
     # Reconstruct Q directly through the exact decoder function -> 0.00e+00 parity with eval6 by construction!
     Q = dequant_spinor_v4_rotated(codes_u8, u8_bytes, s_row, cb_f.half(), M64_f.half(), grp)
     return Q, codes_u8, u8_bytes, s_row, s_grp.half()
@@ -333,7 +356,7 @@ def main():
         grp = C.xcoal_groups(K, codec)
         out = torch.empty_like(W3)
         damp_t = torch.as_tensor(damp, device=W3.device, dtype=torch.float32)
-        bs = max(1, min(E, 16 if K == 2048 else 32))
+        bs = max(1, min(E, 8 if K == 2048 else 16))
 
         if codec in C.PV_K:
             cb_sp, M64_sp = spinor_tables[codec]
@@ -346,11 +369,13 @@ def main():
                     W, Hb, codec, grp, cb_sp, M64_sp, db, is_down=is_down, flip_passes=a.flip_passes
                 )
                 out[e0:e0 + bs] = C.unrot(Q, s).to(W3.dtype)
-                packed['codes'].append(codes_u8)
-                packed['u8_bytes'].append(u8_b)
-                packed['s_row'].append(s_row)
-                packed['scales'].append(sc_h)
-            packed = {k: torch.cat(v).cpu() for k, v in packed.items()}
+                packed['codes'].append(codes_u8.cpu())
+                packed['u8_bytes'].append(u8_b.cpu())
+                packed['s_row'].append(s_row.cpu())
+                packed['scales'].append(sc_h.cpu())
+                del W, Hb, Q, codes_u8, u8_b, s_row, sc_h
+            torch.cuda.empty_cache()
+            packed = {k: torch.cat(v) for k, v in packed.items()}
             packed['codebook'] = cb_sp.half().cpu()
             packed['M64'] = M64_sp.half().cpu()
             packed['meta'] = {
@@ -367,9 +392,11 @@ def main():
                 db = damp_t if damp_t.ndim == 0 else damp_t[e0:e0 + bs]
                 Q, codes_u8, sc_h = quant_v3_nf4_batch(W, Hb, grp, db, is_down=is_down, flip_passes=a.flip_passes)
                 out[e0:e0 + bs] = C.unrot(Q, s).to(W3.dtype)
-                packed['codes'].append(codes_u8)
-                packed['scales'].append(sc_h)
-            packed = {k: torch.cat(v).cpu() for k, v in packed.items()}
+                packed['codes'].append(codes_u8.cpu())
+                packed['scales'].append(sc_h.cpu())
+                del W, Hb, Q, codes_u8, sc_h
+            torch.cuda.empty_cache()
+            packed = {k: torch.cat(v) for k, v in packed.items()}
             packed['meta'] = {'codec': codec, 'rotate': rotate, 'seed': BQ.layer_seed(L, K), 'shape': [E, R, K]}
             return out, packed
 
