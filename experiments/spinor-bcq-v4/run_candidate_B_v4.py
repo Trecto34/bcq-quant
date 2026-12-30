@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""Candidate B (uniform 40L Spinor-BCQ v4 on pair-VQ + exact Control A on nf4b, saving all packable tensors):
+
+Exact apples-to-apples isolation vs Control A (control_A_v3_flip):
+  - Pair-VQ (pv2/pv25/pv3): 2s_GL2_64_safe + Orbit-K-Means CB (from repo tables/spinor_v4_gl2_64_safe_tables.pt)
+    * Fixed M[1] low-tail scale init: s_grp = s_init / TAIL_MULT when best_ai == 1
+    * Exact 2x2 Mahalanobis Block-GPTQ + down_proj pair act-order
+    * Uniform 2-pass group-hoisted flip_refine on ALL 40 layers (both gate_up and down!)
+    * Saves codes [E,R,K/2] u8, u8_bytes [E,R,ng] u8 ((ai<<2)|sc_idx), s_row [E,R] f16, codebook [k,2] f16, M64 [64,2,2] f16
+    * Reconstructs P4 Q directly via dequant_spinor_v4(...) -> guaranteed 0.00e+00 parity with eval6!
+  - Hot experts (nf4b): EXACT Control A quant_v3_nf4_batch (u8_scales + down act-order + 2-pass flip_refine)
+  - Trunk (q6r/q8r) & lm_head (q8r): 100% identical to production BCQ-M & Control A.
+"""
+import argparse
+import os
+import sys
+import time
+
+import torch
+
+THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, '/home/trecto/bcq-quant/code')
+sys.path.insert(0, THIS_DIR)
+import bcq_codecs as C  # noqa: E402
+import bcq_quant as BQ  # noqa: E402
+from run_control_A_v3_flip import quant_v3_nf4_batch  # noqa: E402
+
+TABLES_PATH = os.path.join(THIS_DIR, 'tables', 'spinor_v4_gl2_64_safe_tables.pt')
+SC2_GRID = (0.65, 0.79, 0.90, 1.00)
+TAIL_MULT = 0.48
+
+
+def load_spinor_tables(dev):
+    assert os.path.exists(TABLES_PATH), f'Missing Spinor tables at {TABLES_PATH}'
+    d = torch.load(TABLES_PATH, weights_only=False)
+    return {k: (v[0].to(dev).half().float(), v[1].to(dev).half().float()) for k, v in d.items()}
+
+
+def dequant_spinor_v4_rotated(codes_u8, u8_bytes, s_row_f16, cb_f16, M64_f16, grp):
+    """Exact decoder in the WHT-32 rotated basis purely from saved packed v4 tensors.
+    codes_u8: [E, R, K/2] uint8
+    u8_bytes: [E, R, ng] uint8  (bits 0..1 = sc_idx in SC2_GRID, bits 2..7 = ai in 0..63)
+    s_row_f16: [E, R] float16
+    cb_f16: [k, 2] float16
+    M64_f16: [64, 2, 2] float16
+    grp: [K] long (xcoal group ids)
+    Returns Q_rot [E, R, K] float32.
+    """
+    dev = codes_u8.device
+    cb = cb_f16.to(dev).half().float()
+    M64 = M64_f16.to(dev).half().float()
+    cb_all = torch.einsum('aij,kj->aki', M64, cb)                 # [64, k, 2]
+    grid = torch.tensor(SC2_GRID, device=dev, dtype=torch.float16).float()
+
+    u8_l = u8_bytes.to(dev, dtype=torch.long)
+    sc_idx = u8_l & 3
+    ai = u8_l >> 2                                                # [E, R, ng]
+    s_row = s_row_f16.to(dev).half().float()                      # [E, R]
+    s_grp = grid[sc_idx] * s_row[..., None]                       # [E, R, ng]
+    s_grp = torch.where((ai == 0) | (s_row[..., None] <= 0), torch.zeros_like(s_grp), s_grp)
+
+    g_pair = grp.to(dev)[0::2]                                    # [K/2]
+    vals = cb_all[ai[:, :, g_pair], codes_u8.to(dev, dtype=torch.long)]  # [E, R, K/2, 2]
+    return (vals * s_grp[:, :, g_pair, None]).flatten(-2)
+
+
+def dequant_spinor_v4_entry(pk, dev):
+    """Exact decoder from a saved packed dict `pk` in layerXX.pt back into the original (unrotated) basis."""
+    m = pk['meta']
+    K = m['shape'][-1]
+    grp = C.xcoal_groups(K, m['codec'])
+    Q_rot = dequant_spinor_v4_rotated(
+        pk['codes'].to(dev), pk['u8_bytes'].to(dev), pk['s_row'].to(dev),
+        pk['codebook'].to(dev), pk['M64'].to(dev), grp
+    )
+    if m.get('rotate', False):
+        s = C.signs(K, m['seed'], dev)
+        return C.unrot(Q_rot, s)
+    return Q_rot
+
+
+def snap_sc2(s_raw, best_ai, grid, mid):
+    """Snap s_raw [E, R, ng] to exact 2-bit tight grid [0.65, 0.79, 0.90, 1.00] * s_row (f16).
+    Returns (s_grp [E,R,ng] f32, sc_idx [E,R,ng] long, s_row [E,R] f16)."""
+    s_row = s_raw.amax(-1, keepdim=True).half()                   # [E, R, 1] f16
+    den = torch.where(s_row > 0, s_row, torch.ones_like(s_row)).float()
+    t = (s_raw / den).clamp(0.0, 1.0)
+    sc_idx = torch.bucketize(t.contiguous(), mid)                 # [E, R, ng] in 0..3
+    s_grp = grid[sc_idx] * s_row.float()
+    dead = (best_ai == 0) | (s_row <= 0)
+    s_grp = torch.where(dead, torch.zeros_like(s_grp), s_grp)
+    sc_idx = torch.where(dead, torch.zeros_like(sc_idx), sc_idx)
+    return s_grp, sc_idx, s_row[..., 0]
+
+
+def quant_spinor_v4_batch(Wr, Hr, codec, grp, cb, M64, damp, is_down=False, flip_passes=2):
+    """Exact Spinor-BCQ v4 quantizer (fixed M[1] scale init, uniform flip_passes, exact u8 packing)."""
+    dev = Wr.device
+    E, R, K = Wr.shape
+    ng = int(grp.max()) + 1
+    gs = K // ng
+    gk = grp.to(dev)
+    order = torch.argsort(gk, stable=True)
+
+    H = Hr.clone()
+    diag = torch.diagonal(H, dim1=-2, dim2=-1)
+    dead = diag <= 0
+    diag[dead] = 1.0
+    W = Wr.clone()
+    W[dead[:, None, :].expand_as(W)] = 0.0
+
+    cb_f = cb.half().float()
+    M64_f = M64.half().float()
+    cb_all = torch.einsum('aij,kj->aki', M64_f, cb_f)             # [64, k, 2]
+    cb_main = cb_all[2:]                                          # [62, k, 2]
+    k_cb = cb_f.shape[0]
+    grid = torch.tensor(SC2_GRID, device=dev, dtype=torch.float16).float()
+    mid = 0.5 * (grid[1:] + grid[:-1])
+
+    # Step 1: Initial RMS scales & tail/dead detection
+    v = W[:, :, order].reshape(E, R, ng, gs // 2, 2)
+    a = diag[:, order].reshape(E, 1, ng, gs // 2, 2)
+    s_init = ((a * v * v).sum((-2, -1), keepdim=True) / a.sum((-2, -1), keepdim=True).clamp_min(1e-30)).sqrt()
+    smax = s_init.amax(dim=2, keepdim=True)
+    rel = s_init / smax.clamp_min(1e-12)
+    is_dead_g = (s_init[..., 0, 0] <= 1e-9) | (smax[..., 0, 0] <= 1e-9)
+    is_tail_g = (~is_dead_g) & (rel[..., 0, 0] < 0.56)
+
+    u = v / s_init.clamp_min(1e-10)
+    a_pair = a.mean(-1)
+
+    # Pick best M_a in 2..63 via row-chunked batched GEMM (peak temp <= 128 MB)
+    cb_m_flat = cb_main.reshape(62 * k_cb, 2)
+    cb_m_n2 = cb_m_flat.pow(2).sum(-1)
+    cb_m_T = (-2.0 * cb_m_flat).T.contiguous()
+    best_ai = torch.empty((E, R, ng), dtype=torch.long, device=dev)
+    pairs_per_row = ng * (gs // 2)
+    max_pairs = max(pairs_per_row, int(32_000_000 // (62 * k_cb)))
+    r_step = max(1, min(R, max_pairs // pairs_per_row))
+    for e in range(E):
+        ae = a_pair[e, 0]
+        for r0 in range(0, R, r_step):
+            r1 = min(R, r0 + r_step)
+            uc = u[e, r0:r1].reshape(-1, 2)
+            un2 = uc.pow(2).sum(-1, keepdim=True)
+            d2 = (uc @ cb_m_T + cb_m_n2[None, :] + un2).view(r1 - r0, ng, gs // 2, 62, k_cb)
+            best_ai[e, r0:r1] = (d2.amin(dim=-1) * ae[None, :, :, None]).sum(dim=2).argmin(dim=-1) + 2
+            del uc, un2, d2
+
+    best_ai = torch.where(is_tail_g, torch.ones_like(best_ai), best_ai)
+    best_ai = torch.where(is_dead_g, torch.zeros_like(best_ai), best_ai)
+
+    # FIXED M[1] init: cb_all[1] already carries TAIL_MULT (0.48), so divide s_init by TAIL_MULT for best_ai == 1!
+    s_grp = torch.where(best_ai == 1, s_init[..., 0, 0] / TAIL_MULT, s_init[..., 0, 0]).clamp_min(1e-10).clone()
+    cb_all_n2 = cb_all.pow(2).sum(-1)
+    for e in range(E):
+        pe, ae, se, aie = v[e], a[e, 0], s_grp[e], best_ai[e]
+        c_e = cb_all[aie]
+        cn2 = cb_all_n2[aie]
+        te = pe / se[..., None, None]
+        idx = (cn2[:, :, None, :] - 2.0 * torch.matmul(te, c_e.transpose(-1, -2))).argmin(-1)
+        qe = c_e.gather(2, idx[..., None].expand(R, ng, gs // 2, 2))
+        num = (ae * pe * qe).sum((-2, -1))
+        den = (ae * qe * qe).sum((-2, -1)).clamp_min(1e-20)
+        s_grp[e] = torch.where(aie > 0, (num / den).clamp_min(1e-10), torch.zeros_like(se))
+
+    s_grp, sc_idx, s_row = snap_sc2(s_grp, best_ai, grid, mid)
+
+    # Step 2: Exact 2x2 Mahalanobis Block-GPTQ (+ down_proj pair act-order)
+    lam = damp * diag.mean(-1)
+    Hr_d = H + torch.diag_embed(lam[:, None].expand(E, K))
+
+    if is_down:
+        pair_e = diag.reshape(E, K // 2, 2).sum(-1)
+        perm_p = torch.argsort(pair_e, dim=-1, descending=True)
+        inv_perm_p = torch.argsort(perm_p, dim=-1)
+        perm_k = torch.stack([2 * perm_p, 2 * perm_p + 1], dim=-1).reshape(E, K)
+        W_p = torch.gather(W, 2, perm_k[:, None, :].expand(E, R, K))
+        H_p = torch.gather(torch.gather(H, 1, perm_k[:, :, None].expand(E, K, K)), 2, perm_k[:, None, :].expand(E, K, K))
+        gk_p = gk[perm_k]
+        U = C.cholesky_upper_inv(H_p, lam)
+        del H, H_p
+    else:
+        W_p = W
+        gk_p = gk[None, :].expand(E, K)
+        U = C.cholesky_upper_inv(H, lam)
+        del H
+
+    codes_p = torch.zeros(E, R, K // 2, dtype=torch.long, device=dev)
+    cb_cache = {}
+    gk_list = gk.tolist() if not is_down else None
+    for i1 in range(0, K, 128):
+        i2 = min(i1 + 128, K)
+        W1 = W_p[:, :, i1:i2].clone()
+        U1 = U[:, i1:i2, i1:i2]
+        Err = torch.zeros_like(W1)
+        j = 0
+        while j < i2 - i1:
+            k_pos = i1 + j
+            if not is_down:
+                g_id = gk_list[k_pos]
+                sc = s_grp[:, :, g_id]
+                c_cur = cb_cache.get(g_id)
+                if c_cur is None:
+                    c_cur = cb_all[best_ai[:, :, g_id]]
+                    cb_cache[g_id] = c_cur
+            else:
+                g_id = gk_p[:, k_pos]
+                sc = s_grp.gather(2, g_id[:, None, None].expand(E, R, 1))[:, :, 0]
+                ai_cur = best_ai.gather(2, g_id[:, None, None].expand(E, R, 1))[:, :, 0]
+                c_cur = cb_all[ai_cur]
+
+            inv_sc = torch.where(sc > 0, 1.0 / sc.clamp_min(1e-12), torch.zeros_like(sc))
+            t0 = W1[:, :, j:j + 1] * inv_sc[:, :, None]
+            t1 = W1[:, :, j + 1:j + 2] * inv_sc[:, :, None]
+            u00 = U1[:, j, j][:, None, None]
+            u01_r = (U1[:, j, j + 1] / U1[:, j, j])[:, None, None]
+            u11 = U1[:, j + 1, j + 1][:, None, None]
+            dt0 = t0 - c_cur[..., 0]
+            dt1 = t1 - c_cur[..., 1]
+            e0 = dt0 / u00
+            e1 = (dt1 - dt0 * u01_r) / u11
+            idx = (e0 * e0 + e1 * e1).argmin(-1)
+
+            codes_p[:, :, k_pos // 2] = idx
+            q2 = c_cur.gather(2, idx[:, :, None, None].expand(E, R, 1, 2))[:, :, 0] * sc[..., None]
+            for c in range(2):
+                jj = j + c
+                e_vec = (W1[:, :, jj] - q2[:, :, c]) / U1[:, jj, jj][:, None]
+                W1[:, :, jj:] -= e_vec[:, :, None] * U1[:, jj, jj:][:, None, :]
+                Err[:, :, jj] = e_vec
+            j += 2
+        W_p[:, :, i2:] -= Err @ U[:, i1:i2, i2:]
+    cb_cache.clear()
+
+    codes = torch.gather(codes_p, 2, inv_perm_p[:, None, :].expand(E, R, K // 2)) if is_down else codes_p
+    del U
+
+    g_pair = gk[0::2]
+    def deq_cur(cds, sv, aiv):
+        return (cb_all[aiv[:, :, g_pair], cds] * sv[:, :, g_pair, None]).flatten(-2)
+
+    # Step 3: Uniform group-hoisted flip_refine + exact 2-bit tight scale refit
+    if flip_passes > 0:
+        d_cb = torch.cdist(cb_f, cb_f)
+        d_cb.fill_diagonal_(float('inf'))
+        nn_k = min(4, k_cb - 1)
+        nbr = d_cb.topk(nn_k, largest=False).indices
+        cb_nbr = cb_all[:, nbr]
+        T = Wr @ Hr_d
+        idx_g = [(gk == g).nonzero()[:, 0] for g in range(ng)]
+        pair_g = [ig[0::2] // 2 for ig in idx_g]
+        for _ in range(flip_passes):
+            Rm = deq_cur(codes, s_grp, best_ai) @ Hr_d - T
+            for g in range(ng):
+                ai_g = best_ai[:, :, g]
+                sc_g = s_grp[:, :, g, None]
+                cg_cur_tab = cb_all[ai_g]
+                cg_nbr_tab = cb_nbr[ai_g]
+                for j in pair_g[g].tolist():
+                    c0 = 2 * j
+                    cur = codes[:, :, j]
+                    c_cur_v = cg_cur_tab.gather(2, cur[:, :, None, None].expand(E, R, 1, 2))
+                    c_cand = cg_nbr_tab.gather(2, cur[:, :, None, None, None].expand(E, R, 1, nn_k, 2))[:, :, 0]
+                    d0 = (c_cand[..., 0] - c_cur_v[..., 0]) * sc_g
+                    d1 = (c_cand[..., 1] - c_cur_v[..., 1]) * sc_g
+                    r0, r1 = Rm[:, :, c0:c0 + 1], Rm[:, :, c0 + 1:c0 + 2]
+                    h00 = Hr_d[:, c0, c0][:, None, None]
+                    h01 = Hr_d[:, c0, c0 + 1][:, None, None]
+                    h11 = Hr_d[:, c0 + 1, c0 + 1][:, None, None]
+                    dE = 2.0 * (d0 * r0 + d1 * r1) + d0 * d0 * h00 + 2.0 * d0 * d1 * h01 + d1 * d1 * h11
+                    best, bi = dE.min(-1)
+                    acc = best < -1e-12
+                    if acc.any():
+                        bi_u = bi[:, :, None]
+                        s0 = d0.gather(2, bi_u)[:, :, 0] * acc
+                        s1 = d1.gather(2, bi_u)[:, :, 0] * acc
+                        Rm += torch.stack([s0, s1], dim=-1) @ Hr_d[:, c0:c0 + 2, :]
+                        codes[:, :, j] = torch.where(acc, nbr[cur].gather(2, bi_u)[..., 0], cur)
+            # Refit scales in exact 2-bit tight grid & update (s_grp, sc_idx, s_row) atomically per row
+            Q_un = cb_all[best_ai[:, :, g_pair], codes].flatten(-2)
+            A_m = Q_un.new_zeros(E, R, ng, ng)
+            c_v = Q_un.new_zeros(E, R, ng)
+            for g, ig in enumerate(idx_g):
+                Pm = Q_un[..., ig] @ Hr_d[:, ig, :]
+                for g2, ig2 in enumerate(idx_g):
+                    A_m[..., g, g2] = (Pm[..., ig2] * Q_un[..., ig2]).sum(-1)
+                c_v[..., g] = (Q_un[..., ig] * T[..., ig]).sum(-1)
+            A_m = 0.5 * (A_m + A_m.transpose(-1, -2))
+            s_ls = torch.linalg.solve_ex(A_m, c_v[..., None])[0][..., 0].clamp_min(1e-10)
+            s_new, sc_idx_new, s_row_new = snap_sc2(s_ls, best_ai, grid, mid)
+            en = lambda sv: (sv[..., None, :] @ A_m @ sv[..., :, None])[..., 0, 0] - 2 * (sv * c_v).sum(-1)
+            ok = torch.isfinite(s_new).all(-1) & (s_new >= 0).all(-1) & (en(s_new) < en(s_grp))
+            s_grp = torch.where(ok[..., None], s_new, s_grp)
+            sc_idx = torch.where(ok[..., None], sc_idx_new, sc_idx)
+            s_row = torch.where(ok, s_row_new, s_row)
+
+    codes_u8 = codes.to(torch.uint8)
+    u8_bytes = ((best_ai << 2) | sc_idx).to(torch.uint8)
+    # Reconstruct Q directly through the exact decoder function -> 0.00e+00 parity with eval6 by construction!
+    Q = dequant_spinor_v4_rotated(codes_u8, u8_bytes, s_row, cb_f.half(), M64_f.half(), grp)
+    return Q, codes_u8, u8_bytes, s_row, s_grp.half()
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument('--src', default=os.path.expanduser('~/bcq/src'))
+    p.add_argument('--work', default=os.path.expanduser('~/bcq/work-cal4a'))
+    p.add_argument('--alloc', default='alloc_v4b_step23r_12p43g')
+    p.add_argument('--tag', default='candidate_B_v4')
+    p.add_argument('--layers', default=None)
+    p.add_argument('--flip-passes', type=int, default=2)
+    p.add_argument('--bs', type=int, default=2)
+    p.add_argument('--hchunk', type=int, default=32)
+    p.add_argument('--prior', type=float, default=256.0)
+    p.add_argument('--skip-eval', action='store_true')
+    a = p.parse_args()
+
+    dev = 'cuda'
+    spinor_tables = load_spinor_tables(dev)
+    orig_quant_tensor = BQ.quant_tensor
+
+    def candidate_B_quant_tensor(W3, codec, rotate, L, H=None, cb=None, damp=0.08,
+                                 Htq=None, alpha=0.0, qronos_retract_on=False, qronos_alpha=1.0,
+                                 cholesky_fp64=False, cholesky_fp64_device='cpu'):
+        if codec not in (*C.PV_K, 'nf4b') or not rotate or H is None:
+            return orig_quant_tensor(W3, codec, rotate, L, H=H, cb=cb, damp=damp, Htq=Htq, alpha=alpha,
+                                     qronos_retract_on=qronos_retract_on, qronos_alpha=qronos_alpha,
+                                     cholesky_fp64=cholesky_fp64, cholesky_fp64_device=cholesky_fp64_device)
+        E, R, K = W3.shape
+        is_down = (K == 512)
+        s = C.signs(K, BQ.layer_seed(L, K), W3.device)
+        grp = C.xcoal_groups(K, codec)
+        out = torch.empty_like(W3)
+        damp_t = torch.as_tensor(damp, device=W3.device, dtype=torch.float32)
+        bs = max(1, min(E, 16 if K == 2048 else 32))
+
+        if codec in C.PV_K:
+            cb_sp, M64_sp = spinor_tables[codec]
+            packed = {'codes': [], 'u8_bytes': [], 's_row': [], 'scales': []}
+            for e0 in range(0, E, bs):
+                W = C.rot(W3[e0:e0 + bs].float(), s)
+                Hb = C.rot_hessian(H[e0:e0 + bs], s)
+                db = damp_t if damp_t.ndim == 0 else damp_t[e0:e0 + bs]
+                Q, codes_u8, u8_b, s_row, sc_h = quant_spinor_v4_batch(
+                    W, Hb, codec, grp, cb_sp, M64_sp, db, is_down=is_down, flip_passes=a.flip_passes
+                )
+                out[e0:e0 + bs] = C.unrot(Q, s).to(W3.dtype)
+                packed['codes'].append(codes_u8)
+                packed['u8_bytes'].append(u8_b)
+                packed['s_row'].append(s_row)
+                packed['scales'].append(sc_h)
+            packed = {k: torch.cat(v).cpu() for k, v in packed.items()}
+            packed['codebook'] = cb_sp.half().cpu()
+            packed['M64'] = M64_sp.half().cpu()
+            packed['meta'] = {
+                'codec': codec, 'rotate': rotate, 'seed': BQ.layer_seed(L, K), 'shape': [E, R, K],
+                'format': 'spinor_v4_2s_gl2_64', 'sc2_grid': list(SC2_GRID),
+            }
+            return out, packed
+        else:
+            # nf4b: EXACT Control A quant_v3_nf4_batch!
+            packed = {'codes': [], 'scales': []}
+            for e0 in range(0, E, bs):
+                W = C.rot(W3[e0:e0 + bs].float(), s)
+                Hb = C.rot_hessian(H[e0:e0 + bs], s)
+                db = damp_t if damp_t.ndim == 0 else damp_t[e0:e0 + bs]
+                Q, codes_u8, sc_h = quant_v3_nf4_batch(W, Hb, grp, db, is_down=is_down, flip_passes=a.flip_passes)
+                out[e0:e0 + bs] = C.unrot(Q, s).to(W3.dtype)
+                packed['codes'].append(codes_u8)
+                packed['scales'].append(sc_h)
+            packed = {k: torch.cat(v).cpu() for k, v in packed.items()}
+            packed['meta'] = {'codec': codec, 'rotate': rotate, 'seed': BQ.layer_seed(L, K), 'shape': [E, R, K]}
+            return out, packed
+
+    BQ.quant_tensor = candidate_B_quant_tensor
+
+    ns = argparse.Namespace(
+        src=a.src,
+        work=a.work,
+        alloc=a.alloc,
+        recipe=None,
+        tag=a.tag,
+        teacher_inputs=False,
+        gptaq_alpha=0.0,
+        layer_mse=False,
+        layers=a.layers,
+        bs=a.bs,
+        hchunk=a.hchunk,
+        prior=a.prior,
+        cb='gauss',
+        scales='u8',  # nf4b/trunk stay exact u8; spinor_v4 entries decode from u8_bytes + s_row
+        skip_eval=a.skip_eval,
+        cholesky_fp64=False,
+        cholesky_fp64_device='cpu',
+        exclude_sinks=False,
+        sink_pos=1,
+        sink_weight=0.0,
+        qronos_retract=False,
+        qronos_alpha=1.0,
+    )
+    t_start = time.time()
+    BQ.cmd_gptq(ns)
+    BQ.log(f'Candidate B TOTAL elapsed: {(time.time() - t_start) / 60.0:.2f} min')
+
+
+if __name__ == '__main__':
+    main()
