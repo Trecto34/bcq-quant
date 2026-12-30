@@ -1,0 +1,102 @@
+{
+  "0": {
+    "gate_up.pv2": {
+      "base_gptq": 0.02068920873068945,
+      "base_flip": 0.01835472604005467,
+      "poincare_cb_gptq": 0.020638376890099362,
+      "poincare_cb_flip": 0.01831173187500602,
+      "poincare_best_c": 0.0,
+      "larmor_b32_gptq": 0.020839409670600904,
+      "so32_polar_gptq": 0.020805030859877918,
+      "phase_g128_gptq": 0.01977859723427699,
+      "combo_larmor_poin_flip": 0.01839708113937741,
+      "combo_so32_poin_flip": 0.01837825373585234
+    },
+    "gate_up.pv25": {
+      "base_gptq": 0.010482847845528805,
+      "base_flip": 0.009466304648564587,
+      "poincare_cb_gptq": 0.010470929962805934,
+      "poincare_cb_flip": 0.00945517294424261,
+      "poincare_best_c": 0.0,
+      "larmor_b32_gptq": 0.010521028212918603,
+      "so32_polar_gptq": 0.010519781558536442,
+      "phase_g128_gptq": 0.009680206295163522,
+      "combo_larmor_poin_flip": 0.009494861485485876,
+      "combo_so32_poin_flip": 0.009459621645310506
+    },
+    "down.pv2": {
+      "base_gptq": 0.04572172903732347,
+      "base_flip": 0.0424624624710542,
+      "poincare_cb_gptq": 0.045656542792833175,
+      "poincare_cb_flip": 0.042315649359941324,
+      "poincare_best_c": 0.0,
+      "larmor_b32_gptq": 0.04629467230615518,
+      "so32_polar_gptq": 0.04582582636932115,
+      "phase_g128_gptq": 0.04324775220785564,
+      "combo_larmor_poin_flip": 0.042646585534704996,
+      "combo_so32_poin_flip": 0.04241470005358666
+    },
+    "down.pv25": {
+      "base_gptq": 0.023847280229485374,
+      "base_flip": 0.02233524611427133,
+      "poincare_cb_gptq": 0.02385478465004753,
+      "poincare_cb_flip": 0.022356251548005617,
+      "poincare_best_c": 0.0,
+      "larmor_b32_gptq": 0.024097547330133584,
+      "so32_polar_gptq": 0.023986869199382647,
+      "phase_g128_gptq": 0.021882481292860446,
+      "combo_larmor_poin_flip": 0.022374913668051614,
+      "combo_so32_poin_flip": 0.022476423886722968
+    }
+  },
+  "3": {
+    "gate_up.pv2": {
+      "base_gptq": 0.03297445575280076,
+      "base_flip": 0.030513064343723688,
+      "poincare_cb_gptq": 0.032934547046128644,
+      "poincare_cb_flip": 0.03045055645344347,
+      "poincare_best_c": 0.0,
+      "larmor_b32_gptq": 0.032949595547414896,
+      "so32_polar_gptq": 0.03285692693711538,
+      "phase_g128_gptq": 0.031064344986931277,
+      "combo_larmor_poin_flip": 0.03041710693334484,
+      "combo_so32_poin_flip": 0.03033227337868086
+    },
+    "gate_up.pv25": {
+      "base_gptq": 0.016922198088164104,
+      "base_flip": 0.015836908649395437,
+      "poincare_cb_gptq": 0.016891402635506217,
+      "poincare_cb_flip": 0.01578547595465372,
+      "poincare_best_c": 0.0,
+      "larmor_b32_gptq": 0.016946393112422735,
+      "so32_polar_gptq": 0.016870879514965954,
+      "phase_g128_gptq": 0.015433013410482217,
+      "combo_larmor_poin_flip": 0.015828613458537682,
+      "combo_so32_poin_flip": 0.015811224271102778
+    },
+    "down.pv2": {
+      "base_gptq": 0.07670125472016943,
+      "base_flip": 0.07203409729879934,
+      "poincare_cb_gptq": 0.07666779935669925,
+      "poincare_cb_flip": 0.07203203553510497,
+      "poincare_best_c": 0.0,
+      "larmor_b32_gptq": 0.07618857562134773,
+      "so32_polar_gptq": 0.07611467029018996,
+      "phase_g128_gptq": 0.0716957204054662,
+      "combo_larmor_poin_flip": 0.0713479132945732,
+      "combo_so32_poin_flip": 0.07136798929206267
+    },
+    "down.pv25": {
+      "base_gptq": 0.040210275036557296,
+      "base_flip": 0.03804250243482203,
+      "poincare_cb_gptq": 0.03975426376944611,
+      "poincare_cb_flip": 0.037595516415344636,
+      "poincare_best_c": 0.0,
+      "larmor_b32_gptq": 0.04004329824647621,
+      "so32_polar_gptq": 0.03996585529244559,
+      "phase_g128_gptq": 0.03633870305585612,
+      "combo_larmor_poin_flip": 0.03772633083774864,
+      "combo_so32_poin_flip": 0.03749633021038468
+    }
+  }
+}
