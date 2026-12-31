@@ -4,7 +4,7 @@
 #   text   once per base model, ~25 min: BC-250 writes answers with thinking; builds THINK test set + BF16 ref, and WORK/corpus.pt
 #   quant  ~2 h on an RTX 3080: P1 stats, P3 alloc, P4 GPTQ v4 -> WORK/q_alloc_bcq_v4      test  ~17 min: eval6 + thinking test
 # Fine-tune: also set SRC (its BF16 folder), PACK (its v3 pack on the BC-250, it writes the answers), THINK (a new folder), REF64 (its
-#   ref_top64.pt), EVAL6_REF (its BF16 eval6 reference), BASE_EVAL6 and BASE_THINK (scores of its v3 pack; without them: no comparison).
+#   ref_top64.pt, or none: then the stats step makes it), EVAL6_REF (its BF16 eval6 reference), BASE_EVAL6 and BASE_THINK (scores of its v3 pack; without them: no comparison).
 # WORK needs corpus.pt, ref_top64.pt and sense.json (text makes them from ~/bcq/work-cal4a). A stopped run resumes at its last layer.
 set -euo pipefail
 R=$(cd "$(dirname "$0")" && pwd); P=~/bcq/.venv/bin/python; Q="$P -u $R/code/bcq_quant.py --preset bcq-v4"
@@ -21,7 +21,7 @@ text(){ local O=$R/bench/own_answers
   [ -f out.jsonl ] || { ssh $H mkdir -p $RD; scp -q prompts.jsonl $O/gen.py $H:$RD/; scp -q $O/serve_gen.sh $H:$RD/srv.sh
     run gen ssh $H bash $RD/srv.sh ${PACK:-}; grep -q GEN_DONE "$W/logs/gen.log"; scp -q $H:$RD/out.jsonl .; }
   [ -f think.tokens.bin ] && [ -f "$W/corpus.pt" ] || WORK=$W SRC=$SRC run build $P $O/build_think.py out.jsonl
-  cp -n "$REF64" "$W/ref_top64.pt"; cp -n ~/bcq/work-cal4a/sense.json "$W/"
+  [ ! -f "$REF64" ] || cp -n "$REF64" "$W/ref_top64.pt"; cp -n ~/bcq/work-cal4a/sense.json "$W/"
   [ -f think.ref.bin ] || run ref $P $R/code/bcq_ref.py --src $SRC --tokens think.tokens.bin --out "$T/think.ref.bin" --ck "$W/ck_ref" --bs 1; }
 quant(){ run stats $Q --src $SRC --work "$W" stats --bs 4; run alloc $Q --src $SRC --work "$W" alloc
   local s; s=$($P $R/tests/step23/exact_resident.py "$W/alloc_bcq_v4.json" | $P -c "import json,sys;print(json.load(sys.stdin)['total'])"); echo "size $s limit $LIMIT"; [ "$s" -le $LIMIT ]

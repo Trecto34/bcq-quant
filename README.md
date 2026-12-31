@@ -110,6 +110,12 @@ in this repo. `bench/make_cal4a.py` builds the corpus; without eval6, run only `
 **To pack it**, use the commands in [Quantize a model yourself](#quantize-a-model-yourself) with `--qdir $WORK/q_alloc_bcq_v4 --stats $WORK/stats`. `bcq_pack.py`
 sees the v4 format by itself and writes `format_version` 2. It needs `--expert-scales u8`.
 
+**Watch the quantization GPU.** The first v4 run of the Heavy Deckard 2.0 fine-tune on the RTX 3080 had one wrong matrix out of 20,480
+(layer 8, expert 81). It took the assistant KL from 0.018 to 0.259, with no error message. That run was not published. The same code
+gave a good result on the second run (0.0142), so a one-time GPU error is possible, but it is not proven. The quantizer now compares
+each result with its BF16 weights. It prints `BROKEN` and calculates a bad result again, up to 3 tries, then it stops. If you see
+`BROKEN`, test the GPU memory.
+
 **A fine-tune** has its own answers and references: set `SRC`, `PACK`, `THINK`, `REF64` and `EVAL6_REF` (see the top of
 `pipeline_v4.sh`).
 

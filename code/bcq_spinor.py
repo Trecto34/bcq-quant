@@ -419,6 +419,25 @@ def quant_v3_nf4_batch(Wr, Hr, grp, damp, is_down=False, flip_passes=2):
     return Q, codes.to(torch.uint8), s_grp.half()
 
 
+# Highest normal relative weight error: 0.351 / 0.249 / 0.182 / 0.108 / 0.021 (all 40 layers of the Deckard fine-tune)
+MAX_REL_ERR = {'pv2': 0.5, 'pv25': 0.36, 'pv3': 0.27, 'nf4b': 0.17, 'q8r': 0.05}
+
+
+def redo_if_broken(quant_tensor, tries=3):
+    """Run quant_tensor again when an expert comes back broken. A one-time GPU fault in one expert (Deckard layer 8, expert 81: error 2069
+    instead of 0.1; the same input was good in the next run) took the KL of the whole model from 0.02 to 0.26, with no message."""
+    def checked(W3, codec, *args, **kw):
+        for t in range(tries):
+            out, pk = quant_tensor(W3, codec, *args, **kw)
+            err = [((o.float() - w.float()).norm() / w.float().norm().clamp_min(1e-12)).item() if w.any() else 0.0 for o, w in zip(out, W3)]
+            bad = {i: e for i, e in enumerate(err) if not e < MAX_REL_ERR.get(codec, float('inf'))}
+            if not bad:
+                return out, pk
+            print(f'BROKEN {codec} result, try {t + 1} of {tries}, row: error {bad}', flush=True)
+        raise RuntimeError(f'{codec}: weight error still too high after {tries} tries: {bad}')
+    return checked
+
+
 def make_quant_tensor(orig_quant_tensor, layer_seed, flip_passes=2):
     """bcq_quant.quant_tensor replacement: v4 for rotated experts with a Hessian, orig_quant_tensor for the rest."""
     spinor_tables = load_spinor_tables('cuda')
@@ -480,4 +499,4 @@ def make_quant_tensor(orig_quant_tensor, layer_seed, flip_passes=2):
             packed['meta'] = {'codec': codec, 'rotate': rotate, 'seed': layer_seed(L, K), 'shape': [E, R, K]}
             return out, packed
 
-    return quant_tensor_v4
+    return redo_if_broken(quant_tensor_v4)
