@@ -2362,7 +2362,6 @@ def main():
         return
     if a.cmd == 'gptq' and a.format == 'v4':
         import bcq_spinor
-        log('BCQ v4 format: no packer or runtime loader yet; use --preset bcq-m for a pack that runs on the BC-250')
         globals()['quant_tensor'] = bcq_spinor.make_quant_tensor(quant_tensor, layer_seed, a.flip_passes)
     globals()['cmd_' + a.cmd](a)
 

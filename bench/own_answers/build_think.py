@@ -8,9 +8,10 @@ from tokenizers import Tokenizer
 H = os.path.expanduser('~/bcq'); CTX, L, N_OWN = 3072, 2048, 36
 tok = Tokenizer.from_file(f'{H}/eval6/tokenizer.json'); tid = tok.token_to_id
 IMS, IME, EOT, TH, ETH = map(tid, ('<|im_start|>', '<|im_end|>', '<|endoftext|>', '<think>', '</think>'))
+SRC = os.path.expanduser(os.environ.get('SRC', f'{H}/src')); TPL = next(p for p in (f'{SRC}/tokenizer-compat/chat_template.jinja', f'{SRC}/chat_template.jinja') if os.path.exists(p))
 env = jinja2.Environment(extensions=['jinja2.ext.loopcontrols']); env.filters['tojson'] = lambda v, **k: json.dumps(v, ensure_ascii=False)
 def fail(m): raise RuntimeError(m)
-tpl = env.from_string(re.sub(r'\{%-?\s*(end)?generation\s*-?%\}', '', open(f'{H}/src/tokenizer-compat/chat_template.jinja').read())); tpl.globals['raise_exception'] = fail
+tpl = env.from_string(re.sub(r'\{%-?\s*(end)?generation\s*-?%\}', '', open(TPL).read())); tpl.globals['raise_exception'] = fail
 
 def ids_of(x):
     r, a = x['reasoning'], x['answer']
@@ -51,5 +52,5 @@ out = dict(c4, calib=torch.cat([c4['calib'], own]), calib_dom=torch.cat([c4['cal
 W = os.path.expanduser(os.environ['WORK']); os.makedirs(W, exist_ok=True); torch.save(out, f'{W}/corpus.pt')
 open('think.tokens.bin', 'wb').write(b'BCQTOK1\0' + struct.pack('<3i', len(ev), CTX, 1) + T.tobytes()); np.save('think.kind.npy', K)
 json.dump({'ctx': CTX, 'first': 1, 'domains': [x['domain'] for x, _ in ev], 'ids': [x['id'] for x, _ in ev], 'lang': [x['lang'] for x, _ in ev], 'tokenizer': f'{H}/eval6/tokenizer.json',
-           'source': 'answers with thinking sampled from the production BCQ-M pack (T 0.8, top_p 0.95); BF16 teacher scores them'}, open('think.meta.json', 'w'), indent=1)
+           'source': f'answers with thinking sampled from the BCQ-M pack of this model (T 0.8, top_p 0.95); BF16 teacher {SRC} scores them'}, open('think.meta.json', 'w'), indent=1)
 print('own rows: thinking share %.3f answer share %.3f' % ((k == 1).mean(), (k == 2).mean()), 'domains', {doms[int(d)]: int((od == d).sum()) for d in od.unique()}, 'calib', tuple(out['calib'].shape))

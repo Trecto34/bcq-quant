@@ -35,6 +35,8 @@ CODEC_ID = {'pv2': 2, 'pv25': 3, 'pv3': 4, 'nf4b': 6, 'q6r': 7, 'q8r': 8}
 NF4 = np.array([-1.0, -0.6962, -0.5251, -0.3949, -0.2844, -0.1848, -0.0911, 0.0,
                 0.0796, 0.1609, 0.2461, 0.3379, 0.4407, 0.5626, 0.7230, 1.0], dtype=np.float16)
 PV = ('pv2', 'pv25', 'pv3')
+V4_FORMAT = 'spinor_v4_2s_gl2_64'   # = bcq_spinor.FORMAT
+V4_FLAG = 0x200                     # expert_table codec id: the u8 group byte is a v4 scale step + matrix index
 PV_HI_BITS = {'pv25': 1, 'pv3': 2}
 PFX = 'model.language_model.'
 
@@ -155,15 +157,21 @@ def u8_scale_bytes(scales, ng):
     return raw, N
 
 
-def pack_matrix_xcoal(codes_u8, scales_f16, codec, expert_scales='fp16'):
+def pack_matrix_xcoal(codes_u8, scales_f16, codec, expert_scales='fp16', v4=None):
     """Pack one 2D matrix: codes_u8 [N, K or K/2], scales [N, ng].
+    v4 = (u8_bytes [N, ng], s_row f16 [N]) of a Spinor entry: stored as is, in the u8 scale layout.
     Returns (blob_u32 (64B aligned), hi_off_words, sc_off_words, lpr)."""
     N = codes_u8.shape[0]
     ng = scales_f16.shape[1]
     K = codes_u8.shape[1] * (2 if codec in PV else 1)
     assert scales_f16.shape == (N, max(1, (K + 127) // 128)), (codes_u8.shape, scales_f16.shape)
 
-    if expert_scales == 'u8':
+    if v4 is not None:
+        q, srow = v4
+        assert codec in PV and q.shape == (N, ng) and q.dtype == np.uint8 and srow.shape == (N,) and srow.dtype == np.float16
+        raw = np.concatenate([np.ascontiguousarray(q).reshape(-1), np.ascontiguousarray(srow).view(np.uint8)])
+        sc_u32 = np.concatenate([raw, np.zeros(-len(raw) % 4, np.uint8)]).view(np.uint32)
+    elif expert_scales == 'u8':
         raw, _stride = u8_scale_bytes(scales_f16, ng)
         sc_u32 = np.ascontiguousarray(raw).view(np.uint32)
     else:
@@ -351,6 +359,7 @@ def main():
     codebooks = {'nf4': NF4.astype(float).tolist()}
     sign_keys = {}
     layers_meta = []
+    spinor = {}          # v4 tables, equal for every layer: cb_<codec> [k, 2], m64_<codec> [64, 2, 2], sc2_grid [4]
     bytes_trunk = 0
     bytes_experts = 0
 
@@ -479,8 +488,18 @@ def main():
                 continue
             _, proj, codec, _ = k.split('.')
             m = v['meta']
-            if m.get('format'):   # its codes and scales have the v3 shapes: a v3 pack would be silently wrong
-                raise SystemExit(f'{a.qdir}: {m["format"]} (BCQ v4) cannot be packed yet; quantize with --preset bcq-m')
+            is_v4 = m.get('format') == V4_FORMAT
+            if m.get('format') and not is_v4:
+                raise SystemExit(f'{a.qdir}: unknown expert format {m["format"]}')
+            if is_v4:
+                if a.expert_scales != 'u8':
+                    raise SystemExit('BCQ v4 needs --expert-scales u8')
+                tab = {f'cb_{codec}': v['codebook'], f'm64_{codec}': v['M64'], 'sc2_grid': torch.tensor(m['sc2_grid'])}
+                for tk, tv in tab.items():
+                    tv = tv.half().float().tolist()
+                    if spinor.setdefault(tk, tv) != tv:
+                        raise SystemExit(f'layer {L} {k}: {tk} differs from the earlier layers')
+                qb, srow = v['u8_bytes'].numpy(), v['s_row'].half().numpy()
             exp_rot[proj] = bool(m['rotate'])
             exp_seed[proj] = m['seed']
             codes = v['codes'].numpy()
@@ -489,7 +508,7 @@ def main():
             if lv is not None:
                 exp_levels[f'{proj}.{codec}'] = lv.float().numpy().astype(np.float16).astype(float).tolist()
             for r, orig_e in enumerate(v['experts']):
-                by_exp[proj][int(orig_e)] = (codec, codes[r], scales[r])
+                by_exp[proj][int(orig_e)] = (codec, codes[r], scales[r], (qb[r], srow[r]) if is_v4 else None)
         assert len(by_exp['gate_up']) == E and len(by_exp['down']) == E, (L, len(by_exp['gate_up']), len(by_exp['down']))
 
         blobs = []
@@ -502,9 +521,9 @@ def main():
             orig_e = int(perm[new_e])
             u8_flag = 0x100 if a.expert_scales == 'u8' else 0
             # gate_up
-            c_gu, codes_gu, sc_gu = by_exp['gate_up'][orig_e]
-            b_gu, hi_gu, sc_off_gu, lpr_g = pack_matrix_xcoal(codes_gu, sc_gu, c_gu, a.expert_scales)
-            etable[new_e, 0] = CODEC_ID[c_gu] | u8_flag
+            c_gu, codes_gu, sc_gu, v4_gu = by_exp['gate_up'][orig_e]
+            b_gu, hi_gu, sc_off_gu, lpr_g = pack_matrix_xcoal(codes_gu, sc_gu, c_gu, a.expert_scales, v4_gu)
+            etable[new_e, 0] = CODEC_ID[c_gu] | u8_flag | (V4_FLAG if v4_gu else 0)
             etable[new_e, 1] = cur_words
             etable[new_e, 2] = hi_gu
             etable[new_e, 3] = sc_off_gu
@@ -513,9 +532,9 @@ def main():
             gu_codecs.append(c_gu)
             gu_lpr = lpr_g
             # down
-            c_dn, codes_dn, sc_dn = by_exp['down'][orig_e]
-            b_dn, hi_dn, sc_off_dn, lpr_d = pack_matrix_xcoal(codes_dn, sc_dn, c_dn, a.expert_scales)
-            etable[new_e, 4] = CODEC_ID[c_dn] | u8_flag
+            c_dn, codes_dn, sc_dn, v4_dn = by_exp['down'][orig_e]
+            b_dn, hi_dn, sc_off_dn, lpr_d = pack_matrix_xcoal(codes_dn, sc_dn, c_dn, a.expert_scales, v4_dn)
+            etable[new_e, 4] = CODEC_ID[c_dn] | u8_flag | (V4_FLAG if v4_dn else 0)
             etable[new_e, 5] = cur_words
             etable[new_e, 6] = hi_dn
             etable[new_e, 7] = sc_off_dn
@@ -639,7 +658,7 @@ def main():
     # ---- Write bcq.json ----
     res_bytes = bytes_trunk + bytes_experts + len(h_blob_u8)
     manifest = {
-        'format_version': 1,
+        'format_version': 2 if spinor else 1,   # 2 = BCQ v4: a v3-only loader must refuse it
         'arch': cfg.get('model_type', 'qwen4_moe'),
         'layout': 'XCOAL',
         'scale_group_size': 128,
@@ -661,6 +680,8 @@ def main():
         'tensors': tensor_meta,
         'layers': layers_meta,
     }
+    if spinor:
+        manifest['spinor_v4'] = spinor   # 'codebooks' stays v3: the MTP head uses it
     json.dump(manifest, open(f'{a.out}/bcq.json', 'w'), indent=1)
     log(f'P6 DONE in {time.time() - t_start:.1f}s: resident total = {res_bytes / 2**30:.3f} GiB '
         f'(trunk {bytes_trunk / 2**30:.3f} + experts {bytes_experts / 2**30:.3f} + head {len(h_blob_u8) / 2**30:.3f})')

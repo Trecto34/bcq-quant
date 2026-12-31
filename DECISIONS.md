@@ -424,7 +424,11 @@ Per-token resident cost (10 full-attn layers, or 11 with MTP; includes `33 B/tok
 - **Limits:** one run; test and calibration prompts are different rows of the same datasets; no control with 36 other rows on the
   thinking test; the production BCQ-M pack wrote the text, BF16 only scored it.
 - **BC-250 speed** (v3 pack sent through the v4 shader math): decode without MTP -3.9% at 2K, -3.3% at 4K, -1.8% at 8K; MTP step time +2 to 6%.
-- **Open:** v4 packer and PreonStar loader. Until then `--preset bcq-m` makes the packs. The MTP head has f16 group scales, so the v4
-  decode path needs that case too.
+- **Pack format:** `bcq.json` `format_version` 2 with the `spinor_v4` tables, and bit 9 (0x200) on the codec word of each pair expert.
+  A v3 loader refuses version 2, so it cannot read v4 weights wrongly. nf4b experts, trunk, head and MTP keep their v3 format.
+- **BC-250 with the real pack** (PreonStar `v2026.12.30`): eval6 assistant KL 0.0539 -> 0.0477 (paired 95% CI of the gain [0.0044,
+  0.0080]). Decode at 2K, mean of 2 runs of one prompt: 106.9 -> 103.1 t/s without MTP, 179.5 -> 192.3 t/s with MTP (3.08 -> 3.51
+  tokens for each step; this depends on the text).
+- **Open:** CUDA kernels for v4.
 - Receipts: `receipts/runs/v4-own-20261230/`. The generated text stays local (third-party prompts); its sha256 is in `think_scores.txt`.
 - Compare eval6 runs only at the same `--bs`: bs 1 and bs 2 gave per-chunk KL up to 1.4% apart on the same weights.

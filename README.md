@@ -66,24 +66,25 @@ Inkling-2-Mini pack needs `022569d` or newer.
 
 ## BCQ v4 (new)
 
-BCQ v4 is the new default recipe for Qwen4-35B-A3B. It keeps the size of BCQ-M (12.43 GiB) and gets closer to BF16:
+BCQ v4 is the default recipe for Qwen4-35B-A3B. It has the size of BCQ-M v3 (12.43 GiB) and is closer to BF16:
 
-| KL vs BF16 (lower is better) | BCQ-M | BCQ v4 |
+| KL vs BF16 (lower is better) | BCQ-M v3 | BCQ v4 |
 |---|---|---|
-| eval6, assistant tokens | 0.0531 | **0.0462** |
-| thinking test (thinking + answer tokens) | 0.1042 | **0.0753** |
+| eval6, assistant tokens, PreonStar on a BC-250 | 0.0539 | **0.0477** |
+| eval6, assistant tokens, Python evaluator | 0.0531 | **0.0462** |
+| thinking test (thinking + answer tokens), Python evaluator | 0.1042 | **0.0753** |
 
 Two things changed: a 2x2 matrix per weight group inside the same scale byte (`code/bcq_spinor.py`), and calibration on
 Qwen4's own answers with thinking. Evidence and limits: [DECISIONS.md](DECISIONS.md) section 10.
 
-**Status: there are no v4 weights to download yet.** `bcq_pack.py` cannot write a v4 pack and PreonStar cannot load one.
-
-**To run a model today**, download BCQ-M, the best pack that runs (needs PreonStar `4882b3d` or newer):
+**To run it** (needs PreonStar [`v2026.12.30`](https://github.com/Trecto34/PreonStar/releases/tag/v2026.12.30) or newer, Vulkan):
 
 ```sh
-hf download Trecto/Qwen4-35B-A3B-BCQ-M --revision v1.0 --exclude "ple/ple_ngram_q8_0.gguf" --local-dir models/Qwen4-35B-A3B-BCQ-M
+hf download Trecto/Qwen4-35B-A3B-BCQ-M --exclude "ple/ple_ngram_q8_0.gguf" --exclude "vision/*" --local-dir models/Qwen4-35B-A3B-BCQ-M
 ./p36-server --vulkan -m models/Qwen4-35B-A3B-BCQ-M --ctx 65536 --mtp-draft 5 --mtp-margin 1.0 --port 8000
 ```
+
+For an older PreonStar, or for `--cuda`, add `--revision v3` to the download.
 
 **To get the v4 quantizer:**
 
@@ -104,13 +105,11 @@ WORK=~/bcq/work-NAME bash pipeline_v4.sh test    # ~17 min, eval6 + thinking tes
 `text` starts from the `cal4a` corpus in `~/bcq/work-cal4a`, and `test` needs the eval6 files in `~/bcq/eval6`. Neither is
 in this repo. `bench/make_cal4a.py` builds the corpus; without eval6, run only `text` and `quant`.
 
-**What PreonStar needs before v4 can run:**
+**To pack it**, use the commands in [Quantize a model yourself](#quantize-a-model-yourself) with `--qdir $WORK/q_alloc_bcq_v4 --stats $WORK/stats`. `bcq_pack.py`
+sees the v4 format by itself and writes `format_version` 2. It needs `--expert-scales u8`.
 
-- **Loader:** accept `format_version` 2 and load the matrix tables. v4 packs must use version 2, because current builds refuse it;
-  the codec check alone would let them read v4 weights wrongly.
-- **Shaders:** the 2x2 decode in the 8 `bcq_moe_*` shaders. A benchmark patch exists. It costs 2-4% decode speed without MTP.
-- **MTP head:** keep its f16 group scales working beside the v4 scale byte.
-- **Tests:** parity between the runtime and the Python decoder, then eval6 on the BC-250.
+**A fine-tune** has its own answers and references: set `SRC`, `PACK`, `THINK`, `REF64` and `EVAL6_REF` (see the top of
+`pipeline_v4.sh`).
 
 ## Models
 
@@ -118,7 +117,7 @@ Published BCQ packs, all runnable in PreonStar:
 
 | pack | base model |
 |---|---|
-| [Qwen4-35B-A3B-BCQ-M](https://huggingface.co/Trecto/Qwen4-35B-A3B-BCQ-M) | Qwen/Qwen4-35B-A3B (best quality that runs today) |
+| [Qwen4-35B-A3B-BCQ-M](https://huggingface.co/Trecto/Qwen4-35B-A3B-BCQ-M) | Qwen/Qwen4-35B-A3B (best quality; BCQ v4 on `main`, v3 on the `v3` branch) |
 | [Qwen4-35B-A3B-BCQ](https://huggingface.co/Trecto/Qwen4-35B-A3B-BCQ) | Qwen/Qwen4-35B-A3B (the reference pack, v3.0) |
 | [Qwen4-35B-A3B-abliterated-BCQ](https://huggingface.co/Trecto/Qwen4-35B-A3B-abliterated-BCQ) | orcarouter/Qwen4-35B-A3B-abliterated |
 | [Qwen4-35B-A3B-Unbound-BCQ](https://huggingface.co/Trecto/Qwen4-35B-A3B-Unbound-BCQ) | nokeepai/Qwen4-35B-A3B-Unbound |
@@ -256,15 +255,15 @@ $P --preset bcq-m gptq                     # P4: GPTQ -> ~/bcq/work/q_alloc_bcq_
 
 | preset | experts | resident on BC-250 | use |
 |---|---|---|---|
-| `bcq-v4` (default) | 2.836 bpw | 12.43 GiB (computed) | best quality; **cannot be packed or run yet** |
-| `bcq-m` | 2.836 bpw | 12.43 GiB | best quality that runs today; contexts up to ~64K |
+| `bcq-v4` (default) | 2.836 bpw | 12.43 GiB | best quality; contexts up to ~64K; Vulkan only |
+| `bcq-m` | 2.836 bpw | 12.43 GiB | the v3 format: for older PreonStar versions and `--cuda` |
 | `bcq-s` | 2.670 bpw (the v3.0 release recipe) | 11.81 GiB | long contexts (131K+), more free UMA |
 
 `$P --preset bcq-s alloc` and `$P --preset bcq-s gptq` use the v3.0 settings
 (v3.0 also used the `cal4a` calibration corpus). The byte targets assume the
 bucketed head below; all presets share it.
 
-`bcq-v4` has its own command and limits: see [BCQ v4](#bcq-v4-new).
+`bcq-v4` has its own command: see [BCQ v4](#bcq-v4-new).
 
 ```sh
 python code/bcq_pack.py --src ~/bcq/src --qdir ~/bcq/work/q_alloc_bcq_m \

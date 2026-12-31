@@ -1,7 +1,7 @@
 {
   "_doc": "bcq_quant.py --preset NAME: subcommand defaults for Qwen4-35B-A3B (explicit flags still win). Byte targets assume the v3.0 trunk (1,594,084,632 B) and the 72,700-row hb995ml995 head (337,664,000 B). Corpus, PLE and head bucketing are separate steps (see README).",
   "bcq-v4": {
-    "notes": "Default. Spinor pair-VQ (gptq --format v4) + own-answer calibration (pipeline_v4.sh); same bytes as bcq-m. eval6 assistant KL 0.0462, thinking test KL 0.0753 (bcq-m 0.1042). No packer or runtime loader yet: use bcq-m for a pack that runs.",
+    "notes": "Default. Spinor pair-VQ (gptq --format v4) + own-answer calibration (pipeline_v4.sh); same bytes as bcq-m. eval6 assistant KL 0.0462, thinking test KL 0.0753 (bcq-m 0.1042). Needs PreonStar v2026.12.30 or newer (Vulkan).",
     "alloc": {"bpw": 2.836164, "name": "alloc_bcq_v4", "ladder": "pv2,pv25,pv3,nf4b", "scales": "u8", "lam": 0.60, "alpha": 0.70},
     "gptq": {"alloc": "alloc_bcq_v4", "bs": 2, "scales": "u8", "cb": "gauss", "format": "v4", "flip_passes": 2}
   },
