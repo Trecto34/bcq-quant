@@ -13,6 +13,8 @@ is the only engine that loads it. Built for developers who want 35B-class
 quality on one small board: a 35B-A3B MoE runs in 11.81 GiB at 94 t/s decode,
 144 t/s with MTP.
 
+Updates: [@Trecto34 on X](https://x.com/Trecto34) · Questions: [Discussions](https://github.com/Trecto34/bcq-quant/discussions)
+
 <details>
 <summary>Table of contents</summary>
 
